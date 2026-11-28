@@ -1,81 +1,28 @@
-"""Cities = metro/micro areas with ACS 1-year data, placed at their principal city.
+"""Cities: Nepal's 293 urban local levels (6 metropolitan cities, 11 sub-metropolitan cities, 276 municipalities),
+with yields, a social profile, growth since 2011, a banner cell and a footprint of hexes. Also nation.json.
 
-Each city keeps its true position (x, y) and gets one land cell for its banner:
-the cell under the principal city, snapped to the nearest US land cell when that
-is water or foreign, and nudged up to 2 rings away when a bigger city already
-holds it. GDP (Gold) is the sum of the metro's counties from BEA CAGDP2.
-Population growth (2021 → the ACS year) comes from the Census population estimates, which
-cover every year on today's metro borders (see growth.py).
-For the City view each city also gets its member counties, a hex footprint (cells where most
-county samples are member counties), its yearly population series, ranks among all cities and
-its 5 nearest peers by population (see docs/DATA_CONTRACTS.md).
+A city's banner sits on the most built-up hex of its local level (ESA WorldCover built-up share), so it lands on the
+town rather than on the middle of a large municipality's hills.
 """
 
 from __future__ import annotations
 
 import math
-import re
 
-from ..core.geo import MapProjection
 from ..core.hexgrid import HexGrid
-from ..core.store import load_interim, load_interim_payload, write_web
-from .growth import Growth
-from .yields import GDP_INDUSTRIES, INDUSTRY_LINES, YIELDS, bea_combos, economy, gdp_profile, sum_counties
+from ..core.store import load_interim, write_web
+from .gdp import area_gdp, load_gdp
+from .np import PROVINCES, TYPE_LABEL, URBAN_TYPES, district_name, full_name, growth, match_2011, palika_type
+from .yields import INDUSTRIES, YIELDS, economy
 
-REQUIRES = ["_world", "census_gazetteer", "acs_1yr", "acs_5yr", "cbsa_delineation", "bea_gdp", "pep_population"]
+REQUIRES = ["_world", "np_census2021", "np_census2011", "np_gdp"]
 PRODUCES = ["cities.json", "nation.json"]
 
-NON_CONUS = {"AK", "HI", "PR"}
-CAPITAL_CBSA = "47900"  # Washington-Arlington-Alexandria, DC-VA-MD-WV
-DISPLAY_NAME = {"Boise City": "Boise"}  # official CBSA names that read oddly on a map
-HYPHENATED = {"Winston-Salem", "Wilkes-Barre", "Sedro-Woolley", "Lee's Summit", "Coeur d'Alene"}
-PLACE_SUFFIX = re.compile(
-    r" (city|town|village|borough|municipality|CDP|city and borough|urban county|"
-    r"metropolitan government|consolidated government|unified government)\b.*$"
-)
-
-
-def parse_cbsa_name(full: str) -> tuple[str, list[str]]:
-    """'Dallas-Fort Worth-Arlington, TX Metro Area' → ('Dallas', ['TX'])."""
-    base = re.sub(r" (Metro|Micro) Area$", "", full)
-    cities, _, states = base.rpartition(", ")
-    first = cities
-    for h in HYPHENATED:
-        if cities.startswith(h):
-            first = h
-            break
-    else:
-        first = re.split(r"--|-|/", cities)[0]
-    return first.strip(), states.split("-")
-
-
-def name_matches(pname: str, name: str) -> bool:
-    return pname == name or pname.startswith((name + " ", name + "-", name + "/"))
-
-
-def principal_place(places_by_state: dict, name: str, state: str):
-    """Fallback: the Gazetteer place best matching `name` in `state` (exact name first, then largest)."""
-    best = None
-    for p in places_by_state.get(state, ()):
-        pname = p["name"]
-        if not name_matches(pname, name):
-            continue
-        rest = PLACE_SUFFIX.sub("", pname)
-        exact = rest == name or rest.startswith(name + "-")
-        score = (exact, p["aland_km2"])
-        if best is None or score > best[0]:
-            best = (score, p)
-    return best[1] if best else None
-
-
-def delineated_place(principals: list[dict], places_by_geoid: dict, name: str, states: list[str]):
-    """The OMB principal city that the CBSA title names first, as a Gazetteer place."""
-    for p in principals:
-        place = places_by_geoid.get(p["place_geoid"])
-        if place and name_matches(PLACE_SUFFIX.sub("", p["name"]), name) and place["usps"] in states:
-            return place
-    return None
-
+CAPITAL = "Kathmandu"
+GROWTH_YEARS = [2011, 2021]
+FOOTPRINT_MAJORITY = 4  # of a cell's 7 palika samples
+PEERS = 5
+RANK_KEYS = ["population", "gdp", "gdp_per_capita", "growth"] + [y["key"] for y in YIELDS]
 
 def ring_search(grid: HexGrid, start: int, max_rings: int):
     """Yield (ring, cell) for every cell within `max_rings` steps of `start`, nearest rings first."""
@@ -123,37 +70,6 @@ def free_cell(grid: HexGrid, owner, taken: set, cell: int, x: float, y: float, s
     return best[1] if best else None
 
 
-FOOTPRINT_MAJORITY = 4  # of a cell's 7 county samples
-PEERS = 5
-RANK_KEYS = ["population", "gdp", "gdp_per_capita", "growth"] + [y["key"] for y in YIELDS]
-
-
-def footprints(world: dict, members: dict[str, list[str]]) -> dict[str, set[int]]:
-    """CBSA code → US land cells where at least FOOTPRINT_MAJORITY of the 7 county samples are member counties."""
-    cbsa_of = {g: code for code, geoids in members.items() for g in geoids}
-    by_index = [cbsa_of.get(g) for g in world["counties"]]
-    out: dict[str, set[int]] = {}
-    for cell, s in enumerate(world["county_samples"]):
-        if not s or world["owner"][cell] < 0:
-            continue
-        votes: dict[str, int] = {}
-        for k in s:
-            code = by_index[k] if k >= 0 else None
-            if code:
-                votes[code] = votes.get(code, 0) + 1
-        for code, n in votes.items():
-            if n >= FOOTPRINT_MAJORITY:
-                out.setdefault(code, set()).add(cell)
-    return out
-
-
-def pop_series(pep: dict | None, code: str, members: list[str] | None) -> dict | None:
-    """{year: population} from the PEP metro file, or None (missing, or a different county list, as for growth)."""
-    rec = pep["cbsa"].get(code) if pep else None
-    if not rec or not rec.get("pop") or (members is not None and set(members) != set(rec["counties"])):
-        return None
-    return {str(y): (round(v) if v is not None else None) for y, v in zip(pep["years"], rec["pop"])}
-
 
 def add_ranks(cities: list[dict]) -> None:
     """ranks: 1 = highest among all cities, null where the value is null (cities are sorted by population,
@@ -180,160 +96,124 @@ def add_ranks(cities: list[dict]) -> None:
         c["peers"] = [cities[j]["id"] for _, j in near[:PEERS]]
 
 
+
+
+def palika_footprints(world: dict) -> dict[int, set[int]]:
+    """Palika index → Nepal cells where at least FOOTPRINT_MAJORITY of the 7 samples fall in that palika."""
+    out: dict[int, set[int]] = {}
+    for cell, s in enumerate(world["county_samples"]):
+        if not s or world["owner"][cell] < 0:
+            continue
+        votes: dict[int, int] = {}
+        for k in s:
+            if k >= 0:
+                votes[k] = votes.get(k, 0) + 1
+        for k, n in votes.items():
+            if n >= FOOTPRINT_MAJORITY:
+                out.setdefault(k, set()).add(cell)
+    return out
+
+
+def palika_cells(world: dict) -> dict[int, list[int]]:
+    """Palika index → cells whose assigned palika (world county) it is."""
+    out: dict[int, list[int]] = {}
+    for cell, k in enumerate(world["county"]):
+        if k >= 0:
+            out.setdefault(k, []).append(cell)
+    return out
+
+
 def build() -> None:
     world = load_interim("_world")
-    gaz = load_interim("census_gazetteer")
-    acs_payload = load_interim_payload("acs_1yr")
-    acs = acs_payload["data"]
-    acs5 = load_interim("acs_5yr")["geos"]
-    deline = load_interim("cbsa_delineation")
-    bea_payload = load_interim_payload("bea_gdp")
-    bea = bea_payload["data"]
-    proj = MapProjection(**world["projection"])
+    census = load_interim("np_census2021")
+    c2011 = load_interim("np_census2011")
+    gdp = load_gdp()
     grid = HexGrid(**world["grid"])
     owner = world["owner"]
+    dev = world["pct"]["developed"]
+    areas, names = census["areas"], census["names"]
+    pal_codes = world["counties"]  # census keys without the leading "L", e.g. "28-8"
+    pal_index = {code: k for k, code in enumerate(pal_codes)}
+    prov_index = {code: k for k, code in enumerate(world["states"])}
+    m2011 = match_2011(names, c2011["palikas"])
 
-    state_index = {fips: i for i, fips in enumerate(world["states"])}
-    fips_of_usps = {g["usps"]: geoid[:2] for geoid, g in gaz["counties"].items()}
-    places_by_state: dict[str, list] = {}
-    for p in gaz["places"]:
-        places_by_state.setdefault(p["usps"], []).append(p)
-    places_by_geoid = {p["geoid"]: p for p in gaz["places"]}
-    county_pop = {k[9:]: r.get("B01003_001") for k, r in acs5.items()}
-    combos = bea_combos(bea, gaz["counties"])
-    pep = load_interim("pep_population")
-    growth = Growth(pep, acs["year"])
-    no_growth: dict[str, list[str]] = {}
+    foot = palika_footprints(world)
+    assigned = palika_cells(world)
+    samples = world["county_samples"]
 
-    cities = []
-    fallbacks, centroid, split_gdp, no_gdp = [], [], [], []
-    for cbsa_id, rec in acs["cbsa"].items():
-        meta = gaz["cbsa"].get(cbsa_id)
-        if not meta:
+    cities, taken = [], set()
+    urban = []
+    for key, n in names.items():
+        if not key.startswith("L"):
             continue
-        short, states = parse_cbsa_name(meta["name"])
-        if states[0] in NON_CONUS:
+        short, kind = palika_type(n["name"])
+        if kind not in URBAN_TYPES:
             continue
-        econ_pop = rec.get("B01003_001")
-        if not econ_pop:
+        urban.append((areas[key]["Indv01_PopulationBySex"]["total"], key, short, kind, n))
+    urban.sort(key=lambda t: -t[0])  # big cities choose their cell first
+
+    for pop, key, short, kind, n in urban:
+        code = key[1:]
+        k = pal_index.get(code)
+        prov_abbr = PROVINCES[n["prov"]][1]
+        cells = sorted(foot.get(k, set()) | set(assigned.get(k, []))) if k is not None else []
+        if not cells and k is not None:  # a palika smaller than any hex sample: the cells that sample it at all
+            cells = sorted(c for c, s in enumerate(samples) if s and k in s)
+        if not cells:
+            print(f"    ! {short} ({n['district']}) has no hexes; skipped")
             continue
-        place = delineated_place(deline["principal_cities"].get(cbsa_id, []), places_by_geoid, short, states)
-        if not place:
-            place = principal_place(places_by_state, short, states[0])
-            fallbacks.append(meta["name"])
-        if place:
-            lon, lat = place["lon"], place["lat"]
-        else:
-            lon, lat = meta["lon"], meta["lat"]
-            centroid.append(meta["name"])
-        x, y = proj(lon, lat)
-
-        members = deline["counties"].get(cbsa_id)
-        est: set = set()
-        if members:
-            lines, split = sum_counties(members, bea, combos, county_pop, est)
-            if split:
-                split_gdp.append(meta["name"])
-        else:
-            lines = None
-        gdp = gdp_profile(lines, bea["year"], est)
-        if gdp["total"] is None:
-            no_gdp.append(meta["name"])
-
-        g, why = growth.cbsa(cbsa_id, members)
-        if why:
-            no_growth.setdefault(why, []).append(meta["name"])
-
-        cities.append(
-            {
-                "id": cbsa_id,
-                "name": DISPLAY_NAME.get(short, short),
-                "full": meta["name"],
-                "states": states,
-                "metro": meta["metro"],
-                "capital": cbsa_id == CAPITAL_CBSA,
-                "x": round(x, 1),
-                "y": round(y, 1),
-                "cell": grid.cell_at(x, y),
-                **economy(rec, gdp),
-                "growth": g,
-                "growth_years": growth.years,
-                "counties": sorted(members or []),
-                "pop_series": pop_series(pep, cbsa_id, members),
-            }
-        )
-    cities.sort(key=lambda c: -c["population"])
-
-    # Banner cells: on US land, one city per cell where possible (bigger cities choose first).
-    taken: set[int] = set()
-    snapped, pulled, moved, shared = [], [], [], []
-    for c in cities:
-        own = {state_index.get(fips_of_usps.get(u), -1) for u in c["states"]}
-        state = state_index.get(fips_of_usps.get(c["states"][0]), -1)
-        cell = c["cell"]
-        if cell < 0 or owner[cell] < 0:
-            cell = nearest_land(grid, owner, max(cell, 0), c["x"], c["y"], state)
-            snapped.append(c["name"])
-        elif owner[cell] not in own:
-            # A border city whose point falls just across the line: pull it back into its
-            # first state if that state has a free cell within 2 rings (the same reach as below).
-            alt = free_cell(grid, owner, taken, cell, c["x"], c["y"], state)
-            if alt is not None and owner[alt] == state:
-                cell = alt
-                pulled.append(c["name"])
-        if cell in taken:
-            alt = free_cell(grid, owner, taken, cell, c["x"], c["y"], state)
-            if alt is None:
-                shared.append(c["name"])
-            else:
-                cell = alt
-                moved.append(c["name"])
+        free = [c for c in cells if c not in taken]
+        pool = free or cells
+        cell = max(pool, key=lambda c: (dev[c], sum(1 for x in samples[c] if x == k), -c))
         taken.add(cell)
-        c["cell"] = cell
-
-    feet = footprints(world, deline["counties"])
-    own_only = []
-    for c in cities:
-        cells = feet.get(c["id"], set())
-        if c["cell"] not in cells:
-            if not cells:
-                own_only.append(c["name"])
-            cells = cells | {c["cell"]}
-        c["footprint"] = sorted(cells)
+        x, y = grid.center(*grid.col_row(cell))
+        rec = areas[key]
+        econ = economy(rec, area_gdp(gdp, rec, n["prov"]))
+        p2011 = (m2011.get(key) or {}).get("population")
+        g = growth(econ["population"], p2011)
+        city = {
+            "id": code,
+            "name": short,
+            "full": full_name(short, kind),
+            "kind": kind,
+            "kind_label": TYPE_LABEL[kind],
+            "district": district_name(n["district"]),
+            "states": [prov_abbr],
+            "metro": kind in ("metro", "submetro"),
+            "capital": short == CAPITAL and kind == "metro",
+            "x": round(x, 1),
+            "y": round(y, 1),
+            "cell": cell,
+            **econ,
+            "growth": g,
+            "growth_years": GROWTH_YEARS,
+            "counties": [code],
+            "footprint": sorted(set(foot.get(k, set())) | {cell}),
+            "pop_series": {"2011": p2011, "2021": econ["population"]} if p2011 else None,
+        }
+        cities.append(city)
+    cities.sort(key=lambda c: -c["population"])
     add_ranks(cities)
-    no_series = [c["name"] for c in cities if c["pop_series"] is None]
-
-    print(f"    {len(cities)} cities; principal city from OMB list 2 for {len(cities) - len(fallbacks)}")
-    for label, items in (
-        ("placed by name heuristic (no OMB principal-city match)", fallbacks),
-        ("placed at area centroid", centroid),
-        ("snapped off water/foreign cells", snapped),
-        ("pulled back across a state line into their own state", pulled),
-        ("moved to a free neighbouring cell", moved),
-        ("still sharing a cell", shared),
-        ("GDP uses a population split of a BEA combined area", split_gdp),
-        ("without GDP", no_gdp),
-        ("with a one-hex footprint (no cell with a county-sample majority)", own_only),
-        ("without a population series", no_series),
-        *((f"without growth: {why}", names) for why, names in sorted(no_growth.items())),
-    ):
-        if items:
-            print(f"    {len(items)} {label}: {', '.join(items[:8])}{' …' if len(items) > 8 else ''}")
-
-    nat_rec = acs["geos"].get("0100000US", {})
-    nation = economy(nat_rec, gdp_profile(bea["nation"], bea["year"]))
-    nation["growth"] = growth.nation()
-    nation["growth_years"] = growth.years
     write_web("cities.json", cities)
+    print(f"    {len(cities)} cities; biggest: " + ", ".join(f"{c['name']} {c['population']:,}" for c in cities[:6]))
+
+    nrec = areas["N"]
+    nation_econ = economy(nrec, area_gdp(gdp, nrec, None))
+    p11 = sum(r["population"] or 0 for r in c2011["palikas"])
+    p21 = sum(areas[k]["Indv01_PopulationBySex"]["total"] for k in names if k.startswith("L"))
     write_web(
         "nation.json",
         {
-            "vintage": acs_payload["vintage"],
-            "year": acs["year"],
-            "gdp_vintage": bea_payload["vintage"],
-            "nation": nation,
-            "yields": YIELDS,
-            "industries": {k: label for k, (_, label) in INDUSTRY_LINES.items()},
-            "gdp_industries": GDP_INDUSTRIES,
+            "name": "Nepal",
+            "vintage": "Census 2021",
+            "year": 2021,
+            "gdp_vintage": gdp["vintage"] if gdp else None,
+            "nation": {**nation_econ, "growth": growth(p21, p11), "growth_years": GROWTH_YEARS},
+            "yields": [{k: v for k, v in y.items() if k != "industries"} | {"industries": y["industries"]} for y in YIELDS],
+            "industries": INDUSTRIES,
+            "gdp_industries": gdp["industries"] if gdp else {},
+            "terms": {"state": "Province", "states": "Provinces", "county": "Local level", "counties": "Local levels",
+                      "district": "District", "districts": "Districts", "city": "City", "cities": "Cities",
+                      "currency": "NPR", "currency_symbol": "Rs"},
         },
     )

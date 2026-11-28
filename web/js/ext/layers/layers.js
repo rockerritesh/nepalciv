@@ -167,7 +167,7 @@ export function makeLayers(model, on, { tips = {}, app = null } = {}) {
   // static map every frame and depend on hover, so this is a conservative stand-in rather than their exact boxes.
   function bannerRects(o, vp) {
     const out = [];
-    const floor = o.Rpx < 40 ? 1e5 : o.Rpx < 70 ? 4e4 : 0;
+    const floor = o.Rpx < 40 ? 2e4 : o.Rpx < 70 ? 8e3 : 0;
     const pad = 2 * m.w.grid.R;
     for (const [cell, city] of m.w.cityByCell) {
       if (!(city.population >= floor)) continue;

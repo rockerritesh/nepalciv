@@ -24,16 +24,19 @@ export function initPedia(data) {
   const pages = {
     "About this map": () => `
       ${h2("pedia", "📖", "About this map")}
-      <p>This is the real United States, drawn like a strategy game. Nothing is invented: every tile, city and
-      number comes from public data, listed under <i>Sources</i>.</p>
+      <p>This is the real Nepal, drawn like a strategy game. Nothing is invented: every tile, city and number comes from
+      public data, listed under <i>Sources</i>. It is a fork of Andrej Karpathy's <i>usaciv</i> (MIT licence), with a new
+      data pipeline for Nepal.</p>
       <h4>How it's built</h4>
-      <p>The lower 48 states are projected (Albers equal-area) and cut into ${data.world.grid.cols}×${data.world.grid.rows}
-      hexes, each ${data.world.grid.radius * 2} km corner to corner. Each hex belongs to the state and county under its centre.
-      Terrain comes from elevation samples inside each hex.</p>
-      <p><b>Cities</b> are the metropolitan and micropolitan areas published in the ACS 1-year estimates (the Census Bureau
-      includes areas of roughly 65,000+ people, so a few now fall slightly below that), placed at their principal city. Their numbers cover the whole metro area, not just the city proper.</p>
+      <p>Nepal is projected (Albers equal-area) and cut into ${data.world.grid.cols}×${data.world.grid.rows} hexes, each
+      ${(data.world.grid.radius * 2 * (data.world.unit_km || 1)).toFixed(0)} km corner to corner (about
+      ${Math.round(2.598 * (data.world.grid.radius * (data.world.unit_km || 1)) ** 2)} km²). Each hex belongs to the
+      province and local level (palika) under most of its 7 sample points. Terrain comes from elevation samples inside each hex.</p>
+      <p><b>Cities</b> are Nepal's 293 urban local levels: 6 metropolitan cities, 11 sub-metropolitan cities and 276
+      municipalities. Their numbers cover the whole local level, which can include villages and farmland around the town.
+      A city's banner stands on its most built-up hex.</p>
       <h4>Controls</h4>
-      <p>Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a state to open it ·
+      <p>Drag or arrow keys / WASD to pan · scroll, +/– or double-click to zoom · click a city or a province to open it ·
       / or ⌘K to search · L to cycle lenses · R to show or hide resources · ? for all shortcuts · Esc to close.</p>
       <p>The address bar always holds a link to what you're looking at (lens, selection and view); use <i>Share</i> to copy it
       or to download a picture.</p>`,
@@ -42,19 +45,20 @@ export function initPedia(data) {
       <p>Civilization's yields mapped onto real measures. Job-based yields count <i>residents</i> employed in an industry
       (where workers live, not where they work). <b>Gold is GDP</b>: output per year, counted where the work is done.</p>
       <table>${data.nation.yields.map((y) => `<tr><td class="ic" style="color:${esc(y.color)}">${glyph(y, 26)}</td><td><b style="color:${esc(y.color)}">${esc(y.label)}${y.key === "gold" ? " (GDP)" : ""}</b><br>${esc(y.description)}</td></tr>`).join("")}</table>
-      <h4>Amenities &amp; housing</h4>
-      <p>Unemployment = unemployed ÷ civilian labour force (B23025). Rent ÷ income = median gross rent × 12 ÷ median household
-      income: a rough affordability signal, not a household-level burden rate.</p>`,
+      <h4>Amenities &amp; migration</h4>
+      <p>From the 2021 census: literacy of people aged 5+, household members living abroad per resident, and the share of
+      households with internet, cooking gas (LPG), a flush toilet, or a rented home. Unemployment = unemployed ÷
+      economically active population aged 10+. Each row compares the place with Nepal as a whole.</p>`,
     States: () => `
-      ${h2("terrain", "🗺️", "States")}
-      <p>Click any land hex without a city to open its state. A state's numbers are the state totals and medians from the
-      same tables as the cities (${esc(data.nation.vintage)}${data.nation.gdp_vintage ? `; GDP from ${esc(data.nation.gdp_vintage)}` : ""}),
-      not the sum of its cities, so rural areas count too.</p>
-      <p><b>Ranks</b> ("#3 of 49") compare the 48 contiguous states and the District of Columbia; 1 is the largest. Alaska,
-      Hawaii and the territories are not mapped yet, so they are not ranked.</p>
-      <p>Metro areas that cross state lines (New York–Newark, Kansas City, Philadelphia…) are listed under every state they
-      touch, with their whole-metro numbers.</p>
-      ${data.states ? "" : `<p class="muted">This data build has no states.json, so state panels show names and cities only.</p>`}`,
+      ${h2("terrain", "🗺️", "Provinces")}
+      <p>Click any land hex without a city to open its province. A province's numbers are the province totals from the
+      same census tables as the cities (${esc(data.nation.vintage)}), not the sum of its cities, so rural local levels
+      count too. Province GDP is published by NSO${data.nation.gdp_vintage ? ` (${esc(data.nation.gdp_vintage)})` : ""};
+      city GDP is an estimate (≈).</p>
+      <p><b>Ranks</b> ("#3 of 7") compare the seven provinces; 1 is the largest. About 239,000 people counted in
+      institutions (barracks, prisons, hostels) belong to districts but to no local level, so they are in Nepal's and the
+      provinces' totals but in no city.</p>
+      ${data.states ? "" : `<p class="muted">This data build has no states.json, so province panels show names and cities only.</p>`}`,
     Terrain: () => {
       const t = data.w?.tables || resolveTables(data.world.tables);
       const hasCover = Array.isArray(data.world.cover);
@@ -62,9 +66,9 @@ export function initPedia(data) {
         COVER_ICON[x.key] ? icon(COVER_ICON[x.key], "", { size: 15 }) + " " : ""}<b>${esc(x.name)}</b></td><td>${esc(x.rule || "")}</td></tr>`;
       return `
       ${h2("terrain", "🗺️", "Terrain")}
-      <p>Each hex averages the ETOPO1 elevation samples inside it. Relief comes from the mean elevation and roughness
-      (standard deviation) of those samples; shading comes from elevation differences with neighbouring hexes, lit from the
-      north-west.</p>
+      <p>Each hex averages about 140 elevation samples (Terrain Tiles, ~540 m apart). Relief comes from the mean elevation
+      and roughness (standard deviation) of those samples, and snow from the highest one; shading comes from elevation
+      differences with neighbouring hexes, lit from the north-west.</p>
       <h4>${icon("l-forest", "🌲", { size: 16 })} Land cover</h4>
       ${hasCover
         ? `<p>The base colour of each hex is its dominant land-cover group: the largest group among the land samples inside it.
@@ -77,15 +81,14 @@ export function initPedia(data) {
       <h4>${icon("r-hydro", "💧", { size: 16 })} Water</h4>
       <table>${t.water.filter((x) => x.id > 0).map(row).join("")}</table>
       <h4>Beyond the borders</h4>
-      <p class="muted">Foreign land (Canada, Mexico, and in the Caribbean Cuba and the Bahamas) is drawn under a light fog:
-      it is shown for context and not mapped in detail.</p>`;
+      <p class="muted">India and China (Tibet) are drawn under a light fog: shown for context, with their real relief, but
+      not mapped in detail.</p>`;
     },
     Lenses: () => `
       ${h2("layers", "▤", "Lenses")}
-      <p>Lenses recolour the map by one measure, built from county data (${esc(data.lenses.vintage)}). Each hex is sampled
-      at 7 points. A county covering some of them is assumed to cover that share of the hex. Small dense counties that no
-      sample hits (Manhattan, Virginia's independent cities) are added to the hex containing their centre. Income and home
-      value are averaged over the counties in a hex, weighted by population.</p>
+      <p>Lenses recolour the map by one measure, built from local-level data (${esc(data.lenses.vintage)}). Each hex is
+      sampled at 7 points. A local level covering some of them is assumed to cover that share of the hex, and a hex mixing
+      several shows their population-weighted mean. "Largest group" lenses add up each local level's counts in the hex.</p>
       <p>The legend shows how many hexes fall at each value. Hover or drag on it to show only that range on the map.</p>
       ${(data.lenses.groups || [{ id: null, name: "" }]).map((g) => {
         const ls = data.lenses.lenses.filter((l) => !g.id || l.group === g.id);
@@ -105,7 +108,7 @@ export function initPedia(data) {
       const cats = [...new Set(r.types.map((t) => t.category || "other"))];
       return `
       ${h2("resources", "⛏️", "Resources")}
-      <p>Resources mark the country's biggest power plants, mines and oil &amp; gas fields on the tiles where they are.
+      <p>Resources mark the country's biggest power plants and other sites on the tiles where they are.
       Only meaningful sites are shown: each type's threshold is in its description. When zoomed out, a hex shows its
       highest-ranked resource; zoom in to see more. Press <b>R</b> to show or hide them.</p>
       ${cats.map((c) => `<h4>${esc(CATEGORY[c] || c)}</h4><table class="res-table">

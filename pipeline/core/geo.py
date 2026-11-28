@@ -1,8 +1,10 @@
 """Small, dependency-free geometry helpers.
 
-Everything on the map lives in "map km": an Albers equal-area projection of the
-contiguous US, shifted so the top-left of the map is (0, 0) and y points *down*
-(like screen coordinates). Both the hex grid and the browser use this space.
+Everything on the map lives in "map units": an Albers equal-area projection of
+Nepal, scaled by UNIT_KM (km per map unit) and shifted so the top-left of the map
+is (0, 0) and y points *down* (like screen coordinates). Both the hex grid and the
+browser use this space. (The code and docs say "map km" from the US original, where
+one unit was one km; here one unit is UNIT_KM km, so the shared 25-unit hex is 4 km.)
 """
 
 from __future__ import annotations
@@ -15,6 +17,12 @@ from dataclasses import dataclass
 from typing import IO, Iterable, Iterator
 
 R_EARTH_KM = 6371.0088
+
+# Albers equal-area conic for Nepal: standard parallels bracket the country (26.3-30.5 N).
+NEPAL_ALBERS = {"lat1": 27.0, "lat2": 30.0, "lat0": 28.3, "lon0": 84.1}
+# km per map unit. The renderer's art, zoom limits and layer thresholds were tuned for 25-unit hexes; keeping
+# the hex at 25 units and making a unit 160 m gives 4 km hexes, so Nepal's grid is about as many hexes as the US one.
+UNIT_KM = 0.16
 
 
 class Albers:
@@ -77,25 +85,37 @@ class AlbersEllipsoid:
 
 @dataclass
 class MapProjection:
-    """lon/lat → map km (origin top-left, y down)."""
+    """lon/lat → map units (origin top-left, y down). One unit = `unit_km` km."""
 
     min_x: float
     max_y: float
     margin: float
+    lat1: float = NEPAL_ALBERS["lat1"]
+    lat2: float = NEPAL_ALBERS["lat2"]
+    lat0: float = NEPAL_ALBERS["lat0"]
+    lon0: float = NEPAL_ALBERS["lon0"]
+    unit_km: float = UNIT_KM
 
     def __post_init__(self):
-        self._albers = Albers()
+        self._albers = Albers(self.lat1, self.lat2, self.lat0, self.lon0)
+
+    def raw(self, lon: float, lat: float) -> tuple[float, float]:
+        """Albers in map units, before the shift (y up)."""
+        x, y = self._albers(lon, lat)
+        return x / self.unit_km, y / self.unit_km
 
     def __call__(self, lon: float, lat: float) -> tuple[float, float]:
-        x, y = self._albers(lon, lat)
+        x, y = self.raw(lon, lat)
         return x - self.min_x + self.margin, self.max_y - y + self.margin
 
     def inverse(self, x: float, y: float) -> tuple[float, float]:
-        """map km → (lon, lat)."""
-        return self._albers.inverse(x + self.min_x - self.margin, self.max_y + self.margin - y)
+        """map units → (lon, lat)."""
+        k = self.unit_km
+        return self._albers.inverse((x + self.min_x - self.margin) * k, (self.max_y + self.margin - y) * k)
 
     def to_dict(self) -> dict:
-        return {"min_x": self.min_x, "max_y": self.max_y, "margin": self.margin}
+        return {"min_x": self.min_x, "max_y": self.max_y, "margin": self.margin, "lat1": self.lat1, "lat2": self.lat2,
+                "lat0": self.lat0, "lon0": self.lon0, "unit_km": self.unit_km}
 
 
 def ring_contains(ring: list[tuple[float, float]], x: float, y: float) -> bool:

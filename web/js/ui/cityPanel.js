@@ -12,7 +12,7 @@ export function openCityPanel(city, ctx) {
   const owner = city.cell != null ? w.raw.owner[city.cell] : -1;
   const col = css(w.stateColor[owner] || [190, 190, 190]);
 
-  // The city's states as links to their state panels.
+  // The city's province as a link to its panel.
   const states = (city.states || [])
     .map((abbr) => ({ abbr, i: w.raw.states.findIndex((s) => s.abbr === abbr) }))
     .map(({ abbr, i }) => (i >= 0 && ctx.onState
@@ -24,18 +24,19 @@ export function openCityPanel(city, ctx) {
 
   showPanel({
     kind: "city",
+    kindLabel: city.kind_label || "City",
     stripe: col,
     title: city.name,
     titleHtml: `${isCapital(city) ? `<span class="cap" title="National capital">★</span> ` : ""}${esc(city.name)}`,
-    sub: `${esc(city.full || "")}${states ? `<div class="chips">${states}</div>` : ""}`,
+    sub: `${esc(city.full || "")}${city.district ? ` · ${esc(city.district)} District` : ""}${states ? `<div class="chips">${states}</div>` : ""}`,
     headExtra: popLine(city, growth),
     sections: [
       { title: "Yields", html: `<div class="yield-grid">${yieldGrid(nation, city.yields)}</div>` },
-      { title: "Amenities &amp; Housing", html: amenities(city, n) + gdpRow(city) },
-      { title: "Districts · where people work", html: industries(city, nation) },
+      { title: "Amenities &amp; migration", html: amenities(city, n) + gdpRow(city) },
+      { title: "Where people work", html: industries(city, nation) },
     ],
-    foot: `Source: ${esc(nation.vintage)} (tables C24030, B19025, B19013, B25064, B25077, B23025)${nation.gdp_vintage ? `; GDP: ${esc(nation.gdp_vintage)}` : ""}.
-      Green ×N = this industry's share of jobs is N× the U.S. share.`,
+    foot: `Source: ${esc(nation.vintage)} (NSO long-form tables)${nation.gdp_vintage ? `; GDP ≈ estimated from ${esc(nation.gdp_vintage)}` : ""}.
+      Green ×N = this industry's share of workers is N× Nepal's share.`,
     onClose: ctx.onClose,
     onPedia: ctx.onPedia,
     wire(panel) {

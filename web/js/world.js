@@ -33,7 +33,9 @@ export function prepareWorld(world, cities, extras = {}) {
     const north = (e(grid.neighbour(i, 4), z) + e(grid.neighbour(i, 5), z)) / 2;
     const south = (e(grid.neighbour(i, 1), z) + e(grid.neighbour(i, 2), z)) / 2;
     const illum = dzx / (2 * grid.W) + (south - north) / (3 * grid.R);
-    shadeK[i] = Math.max(-0.32, Math.min(0.32, illum * 0.03));
+    // Nepal's relief is far steeper per hex than the US original's (4 km hexes, 1-2 km of relief between neighbours in
+    // the hills), so the gain is lower to keep the shading from saturating everywhere.
+    shadeK[i] = Math.max(-0.32, Math.min(0.32, illum * 0.012));
   }
 
   // State colours: greedy graph colouring so neighbours differ.

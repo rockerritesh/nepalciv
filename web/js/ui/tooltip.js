@@ -25,8 +25,11 @@ export function showCellTooltip(mx, my, w, i, lens, showResources = true) {
   }
   const o = raw.owner[i];
   if (o >= 0) {
-    const county = raw.county[i] >= 0 ? raw.counties[raw.county[i]].name + ", " : "";
-    lines.push(`${esc(county)}${esc(raw.states[o].name)}`);
+    // Nepal: county = local level (palika), plus its district (world.json `district`, `districts`).
+    const pal = raw.county[i] >= 0 ? raw.counties[raw.county[i]] : null;
+    const dist = raw.district && raw.district[i] >= 0 ? raw.districts[raw.district[i]] : null;
+    const where = [pal && pal.name, dist && `${dist.name} District`, `${raw.states[o].name} Province`].filter(Boolean).join(", ");
+    lines.push(esc(where));
     if (lens) lines.push(`${glyph(lens, 13)} ${esc(lens.name)}: <b>${formatLensValue(lens, lens.values[i])}</b>`);
   } else if (o === FOREIGN) {
     lines.push(`<span class="muted">Beyond the borders (not mapped)</span>`);
