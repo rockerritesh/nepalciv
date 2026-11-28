@@ -479,14 +479,14 @@ export const WONDER_KINDS = {
 export const WONDER_MOTIFS = {
   natural: ["peak", "canyon", "forest", "desert", "geyser", "coast", "bridge", "dam", "arch", "obelisk"],
   university: ["hall", "redhall", "spire"],
-  landmark: ["statue", "mission", "gantry", "mound", "adobe", "ballpark", "brickhall", "rotunda", "carved", "quarter", "flight", "spike", "dam", "obelisk", "arch", "memorial"],
+  landmark: ["stupa", "pagoda", "statue", "mission", "gantry", "mound", "adobe", "ballpark", "brickhall", "rotunda", "carved", "quarter", "flight", "spike", "dam", "obelisk", "arch", "memorial"],
 };
 export const MOTIF_LABELS = {
   peak: "Snow peak", canyon: "Canyon", forest: "Forest", desert: "Desert", geyser: "Hot springs & geysers", coast: "Coast & lighthouse",
   bridge: "Bridge", dam: "Dam", arch: "Steel arch", obelisk: "Obelisk", hall: "Domed hall", redhall: "Domed hall (red)",
   spire: "Bell tower", statue: "Statue", mission: "Mission", gantry: "Launch tower", mound: "Earth mound", adobe: "Pueblo",
   ballpark: "Ballpark", brickhall: "Brick hall", rotunda: "Rotunda", carved: "Carved mountain", quarter: "Old quarter",
-  flight: "First flight", spike: "Golden spike", memorial: "Memorial arch",
+  flight: "First flight", spike: "Golden spike", memorial: "Memorial arch", stupa: "Stupa", pagoda: "Pagoda temple",
 };
 const FALLBACK = { natural: ["peak", "forest", "canyon"], university: ["hall", "redhall", "spire"], landmark: ["obelisk", "memorial", "rotunda"] };
 
@@ -1251,6 +1251,87 @@ function paintSpike(g, upx) {
   g.fillRect(0.32, -0.96, 0.03, 0.9);
 }
 
+
+// --- Nepal motifs ---------------------------------------------------------------------------------------------------
+
+function paintStupa(g, upx) {
+  // Boudhanath / Swayambhu: stepped white plinth, white dome, gilded harmika with the Buddha's eyes, 13-step spire
+  poly(g, [-0.92, 0.36, -0.8, 0.14, 0.8, 0.14, 0.92, 0.36]);
+  fillInk(g, upx, "#e8e2d4", 1);
+  poly(g, [-0.78, 0.16, -0.66, -0.02, 0.66, -0.02, 0.78, 0.16]);
+  fillInk(g, upx, "#f2ede2", 1);
+  // dome
+  g.beginPath();
+  g.moveTo(-0.62, 0);
+  g.bezierCurveTo(-0.62, -0.5, -0.3, -0.62, 0, -0.62);
+  g.bezierCurveTo(0.3, -0.62, 0.62, -0.5, 0.62, 0);
+  g.closePath();
+  fillInk(g, upx, "#fbf8f0", 1.1);
+  g.fillStyle = "rgba(120,110,90,.16)";
+  g.beginPath();
+  g.moveTo(0.18, -0.6); g.bezierCurveTo(0.45, -0.52, 0.62, -0.32, 0.62, 0); g.lineTo(0.3, 0); g.closePath();
+  g.fill();
+  // saffron arcs of thrown paint on the dome
+  g.strokeStyle = "rgba(226,150,40,.75)";
+  g.lineWidth = 1.4 / upx;
+  g.beginPath(); g.moveTo(-0.5, -0.1); g.quadraticCurveTo(-0.3, -0.46, -0.06, -0.58); g.stroke();
+  // harmika
+  g.beginPath(); g.rect(-0.18, -0.86, 0.36, 0.26);
+  fillInk(g, upx, "#d8b450", 0.9);
+  // the eyes
+  g.fillStyle = "#1e2a48";
+  for (const ex of [-0.085, 0.085]) {
+    g.beginPath(); g.ellipse(ex, -0.75, 0.05, 0.022, 0, 0, TAU); g.fill();
+  }
+  g.strokeStyle = "#1e2a48"; g.lineWidth = 0.8 / upx;
+  g.beginPath(); g.moveTo(-0.13, -0.81); g.quadraticCurveTo(-0.085, -0.84, -0.04, -0.81); g.moveTo(0.04, -0.81); g.quadraticCurveTo(0.085, -0.84, 0.13, -0.81); g.stroke();
+  // spire of 13 rings
+  const n = 6;
+  for (let k = 0; k < n; k++) {
+    const w0 = 0.16 - k * 0.022, y0 = -0.86 - k * 0.055;
+    poly(g, [-w0, y0, -w0 + 0.012, y0 - 0.05, w0 - 0.012, y0 - 0.05, w0, y0]);
+    fillInk(g, upx, k % 2 ? "#e2bf5c" : "#c99a36", 0.6);
+  }
+  // parasol and finial
+  poly(g, [-0.11, -1.19, 0, -1.27, 0.11, -1.19]);
+  fillInk(g, upx, "#e2bf5c", 0.7);
+  g.beginPath(); g.arc(0, -1.31, 0.035, 0, TAU);
+  fillInk(g, upx, "#f2d27a", 0.6);
+  // prayer flags from the spire to the plinth corners
+  const flags = ["#3a6fc4", "#f2f0e6", "#c43a3a", "#3f9c5a", "#e8c547"];
+  for (const side of [-1, 1]) {
+    for (let k = 1; k <= 5; k++) {
+      const t = k / 6, x = side * (0.02 + t * 0.86), y = -1.12 + t * 1.2 + Math.sin(t * Math.PI) * 0.12;
+      g.fillStyle = flags[(k + (side > 0 ? 2 : 0)) % 5];
+      g.fillRect(x - 0.03, y, 0.06, 0.06);
+    }
+  }
+}
+
+function paintPagoda(g, upx) {
+  // Nyatapola / Durbar Square temple: stepped brick plinth, brick body, tiered roofs, gilded finial
+  const steps = [[0.9, 0.36], [0.74, 0.22], [0.6, 0.1], [0.48, -0.0]];
+  for (const [w, y] of steps) {
+    poly(g, [-w, y, -w + 0.08, y - 0.12, w - 0.08, y - 0.12, w, y]);
+    fillInk(g, upx, "#a8573a", 0.9);
+  }
+  g.beginPath(); g.rect(-0.3, -0.34, 0.6, 0.22);
+  fillInk(g, upx, "#8a3e28", 0.9);
+  g.fillStyle = "#3a2216"; g.fillRect(-0.06, -0.3, 0.12, 0.18);
+  const roofs = [[-0.34, 0.62, 0.16], [-0.6, 0.5, 0.14], [-0.82, 0.38, 0.12]];
+  for (const [y, w, h] of roofs) {
+    poly(g, [-w, y, -w * 0.55, y - h, w * 0.55, y - h, w, y]);
+    fillInk(g, upx, "#5a3a24", 0.9);
+    g.fillStyle = "#c9a45c";
+    g.fillRect(-w * 0.9, y - 0.02, w * 1.8, 0.025);
+    if (y > -0.8) { g.beginPath(); g.rect(-w * 0.42, y - h - 0.08, w * 0.84, 0.08); fillInk(g, upx, "#8a3e28", 0.7); }
+  }
+  poly(g, [-0.08, -0.94, 0, -1.22, 0.08, -0.94]);
+  fillInk(g, upx, "#e2bf5c", 0.7);
+  g.beginPath(); g.arc(0, -1.25, 0.04, 0, TAU);
+  fillInk(g, upx, "#f2d27a", 0.6);
+}
+
 const MOTIF_PAINT = {
   peak: paintPeak,
   canyon: paintCanyon, forest: paintForest, desert: paintDesert, geyser: paintGeyser, coast: paintCoast, bridge: paintBridge,
@@ -1263,7 +1344,7 @@ const MOTIF_PAINT = {
   spire: (g, upx) => paintUniversity(g, upx, 2),
   statue: paintStatue, mission: paintMission, gantry: paintGantry, mound: paintMound, adobe: paintAdobe,
   ballpark: paintBallpark, brickhall: paintBrickHall, carved: paintCarved, quarter: paintQuarter, flight: paintFlight,
-  spike: paintSpike,
+  spike: paintSpike, stupa: paintStupa, pagoda: paintPagoda,
 };
 
 // --- plaques --------------------------------------------------------------------------------------------------------

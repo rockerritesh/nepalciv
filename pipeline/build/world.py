@@ -15,8 +15,9 @@ from collections import Counter
 from ..core.geo import UNIT_KM, MapProjection, Shape, ShapeIndex
 from ..core.hexgrid import SQRT3, HexGrid
 from ..core.store import load_interim, save_interim, write_web
+from .np import PROVINCES, best_match, norm
 
-REQUIRES = ["np_boundaries", "terrain_tiles", "worldcover", "np_rivers"]
+REQUIRES = ["np_boundaries", "terrain_tiles", "worldcover", "np_rivers", "np_census2021"]
 PRODUCES = ["_world", "world.json"]
 
 HEX_RADIUS = 25.0  # map units (25 × 0.16 km = 4 km, centre to corner)
@@ -235,6 +236,49 @@ def majority(values: list, centre) -> object:
     return centre if centre in tied else tied[0]
 
 
+def _dkey(name: str) -> str:
+    k = norm(name)
+    for a, b in (("bardaghatsusta", ""), ("chitwan", "chitawan"), ("kabhre", "kavre"), ("tanahun", "tanahu"),
+                 ("dhanusha", "dhanusa"), ("makawanpur", "makwanpur"), ("tehrathum", "terhathum")):
+        k = k.replace(a, b)
+    return k
+
+
+def attach_census_codes(palikas: list[dict], names: dict) -> list[dict]:
+    """Give each boundary local level its census key ('<dist>-<gapa>') as `code`, matching district then name.
+    Protected areas and unmatched units keep 'x' + their P-code (no census figures)."""
+    import difflib
+    census_d = {}
+    for key, n in names.items():
+        if key.startswith("D"):
+            census_d[_dkey(n["name"])] = n["dist"]
+    by_dist: dict[int, dict] = {}
+    for key, n in names.items():
+        if key.startswith("L"):
+            by_dist.setdefault(n["dist"], {})[norm(n["name"])] = key
+    out, unmatched, used = [], [], set()
+    for p in palikas:
+        p = dict(p)
+        p["code"] = "x" + p["pcode"]
+        if p["type"] != "Protected Area":
+            dk = _dkey(p["district_name"])
+            dist = census_d.get(dk)
+            if dist is None:
+                close = difflib.get_close_matches(dk, list(census_d), n=1, cutoff=0.7)
+                dist = census_d[close[0]] if close else None
+            cands = {k: v for k, v in (by_dist.get(dist) or {}).items() if v not in used}
+            key = best_match(p["name"], cands, cutoff=0.7) if cands else None
+            if key:
+                p["code"] = key[1:]
+                used.add(key)
+            else:
+                unmatched.append(f"{p['name']} ({p['district_name']})")
+        out.append(p)
+    print(f"    census match: {len(used)} of {sum(1 for p in palikas if p['type'] != 'Protected Area')} local levels"
+          + (f"; unmatched: {', '.join(unmatched[:12])}" if unmatched else ""))
+    return out
+
+
 def build() -> None:
     bounds = load_interim("np_boundaries")
     tiles = load_interim("terrain_tiles")
@@ -242,8 +286,11 @@ def build() -> None:
     riv = load_interim("np_rivers")
 
     provinces = sorted(bounds["provinces"], key=lambda p: int(p["code"]))
+    for p in provinces:
+        p["name"], p["abbr"] = PROVINCES[int(p["code"])]
     districts = sorted(bounds["districts"], key=lambda d: d["code"])
-    palikas = sorted(bounds["palikas"], key=lambda p: p["code"])
+    palikas = attach_census_codes(bounds["palikas"], load_interim("np_census2021")["names"])
+    palikas.sort(key=lambda p: p["code"])
     prov_pos = {p["code"]: k for k, p in enumerate(provinces)}
     dist_pos = {d["code"]: k for k, d in enumerate(districts)}
 
@@ -342,7 +389,10 @@ def build() -> None:
         top = max(samples[i])
         elev[i] = round(m)
         elev_max[i] = max(0, round(top))
-        relief[i] = classify_relief(m, sd, top)
+        # Foreign hexes (India, Tibet) by roughness only: the Tibetan plateau's 4,500 m mean would otherwise make it all
+        # "peaks"; the Himalayan crest along the border still shows.
+        relief[i] = classify_relief(m, sd, top) if owner[i] >= 0 else (
+            PEAKS if sd >= 450 and top >= 6000 else MOUNTAINS if sd >= 330 else HILLS if sd >= 120 else FLAT)
         if relief[i] in (HILLS, MOUNTAINS) and is_valley_floor(samples[i]):
             relief[i] -= 1
             valley_floor += 1
@@ -443,6 +493,9 @@ def build() -> None:
             "district": district,
             "states": [p["code"] for p in provinces],
             "counties": [p["code"] for p in palikas],
+            "county_area_km2": [p["area_km2"] for p in palikas],
+            "county_names": [p["name"] for p in palikas],
+            "county_types": [p["type"] for p in palikas],
             "districts": [d["code"] for d in districts],
             "water": water,
             "cover": cover,

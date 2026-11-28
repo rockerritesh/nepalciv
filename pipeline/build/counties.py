@@ -90,7 +90,7 @@ def build() -> None:
         key = "L" + code
         n = names.get(key)
         rec = areas.get(key) or {}
-        short, kind = palika_type(n["name"]) if n else (code, "rural")
+        short, kind = palika_type(n["name"]) if n else (world["county_names"][k], None)
         pop = (rec.get("Indv01_PopulationBySex") or {}).get("total")
         prof = profile(rec) if rec else {}
         g = area_gdp(gdp, rec, n["prov"]) if (gdp and n) else {}
@@ -103,7 +103,8 @@ def build() -> None:
         a = area_km2[k]
         vals = {
             "geoid": code, "name": short, "state": PROVINCES[n["prov"]][1] if n else None,
-            "district": district_name(n["district"]) if n else None, "kind": TYPE_LABEL[kind],
+            "district": district_name(n["district"]) if n else None,
+            "kind": TYPE_LABEL[kind] if kind else world["county_types"][k],
             "population": pop, "households": prof.get("households"), "land_km2": a,
             "density": pop / a if pop and a else None,
             "growth": growth(pop, (m2011.get(key) or {}).get("population")),

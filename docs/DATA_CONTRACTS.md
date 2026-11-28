@@ -1,5 +1,13 @@
 # Data contracts (v2)
 
+> **Nepal fork.** The file shapes below are usaciv's, kept so the browser code works unchanged, and the prose still
+> describes the US build. In this fork: a "state" is one of Nepal's 7 provinces (`fips` "1"–"7"); a "county" is a local
+> level (palika; `geoid` = NSO district number + "-" + sequence number, e.g. "28-8", or "x" + P-code for the 22
+> protected-area units); a "city" (`id` = its local level's code) is one of the 293 urban local levels; money in the
+> "usd" format is **Nepali rupees**; map coordinates are in map units of `world.json` `unit_km` km (0.16), so the
+> 25-unit hex is 4 km; `world.json` adds `district`/`districts` (77) and `projection` with the Albers parameters.
+> Growth is 2011→2021 (two censuses). See README.md and pipeline/build/np.py.
+
 The pipeline (Python) and the browser (web/js) agree on these files in `web/data/`. Change a contract here first, then on
 both sides. All coordinates are **map km**: Albers equal-area, origin top-left, y **down** (see `pipeline/core/geo.py`).
 Per-cell arrays have length `grid.cols * grid.rows`, with index `row * cols + col` (pointy-top, odd-r layout, see

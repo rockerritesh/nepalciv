@@ -14,7 +14,7 @@ GVA industry keys that are a merge of census industries are listed in MERGES (e.
 
 from __future__ import annotations
 
-from ..core.store import load_interim
+from ..core.store import load_interim, load_interim_payload
 from .yields import INDUSTRY_CODES
 
 IND = "Indv56_PopulationByIndustry"
@@ -34,11 +34,12 @@ def _workers(rec: dict) -> dict[str, int]:
 def load_gdp() -> dict | None:
     """The np_gdp interim plus each province's workers by industry, or None when there is no GDP source."""
     try:
-        g = load_interim("np_gdp")
+        payload = load_interim_payload("np_gdp")
     except FileNotFoundError:
         return None
     census = load_interim("np_census2021")["areas"]
-    g = dict(g)
+    g = dict(payload["data"])
+    g["vintage"] = payload.get("vintage") or f"NSO provincial accounts {g.get('year', '')}"
     g["_prov_workers"] = {p: _workers(census.get(f"P{p}", {})) for p in g["provinces"]}
     return g
 

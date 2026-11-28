@@ -98,8 +98,8 @@ PALIKA_LENSES = [
 RELIGION_COLORS = {"Hindu": "#e07b39", "Bouddha": "#e8c547", "Islam": "#3f9c5a", "Kirat": "#9a5fc0",
                    "Christian": "#4a86d6", "Prakriti": "#7aa83c", "Bon": "#b0473f"}
 RELIGION_NAMES = {"Bouddha": "Buddhist", "Islam": "Muslim"}
-PALETTE = ["#e07b39", "#4a86d6", "#3f9c5a", "#e8c547", "#9a5fc0", "#c44e52", "#5bc0be", "#b07ce0", "#8c6d46",
-           "#7aa83c", "#d46a9c", "#6f8fa8", "#c9a43a", "#3a7fb8", "#a8794a"]
+PALETTE = ["#e07b39", "#4a86d6", "#3f9c5a", "#e8c547", "#9a5fc0", "#d1495b", "#5bc0be", "#f4a6c0", "#8c6d46",
+           "#a3c94a", "#1f4e8c", "#c9a43a", "#7fd1a8", "#6b4a8a", "#a8794a"]
 
 
 def category_lens(lid, name, emoji, counts_by_pal, top_n, desc, note, colors=None, rename=None):

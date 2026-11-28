@@ -40,7 +40,7 @@ export function initHelp() {
       </section>`).join("")}</div>
     <p class="help-foot">Every number traces back to public data: open the <b>Almanac</b> for sources.
       The link in the address bar always reopens this exact view.
-      Source code: <a href="usaciv-source.zip" download>usaciv-source.zip</a> (MIT; run it with uv, see its README).</p>`;
+      Source code: <a href="https://github.com/rockerritesh/nepalciv" target="_blank" rel="noopener">github.com/rockerritesh/nepalciv</a> or <a href="nepalciv-source.zip" download>nepalciv-source.zip</a> (MIT; a fork of Andrej Karpathy's usaciv; run it with uv, see its README).</p>`;
 
   const close = () => {
     if (modal.hidden) return;

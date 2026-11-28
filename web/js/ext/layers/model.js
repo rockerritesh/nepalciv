@@ -23,6 +23,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
  * their kind (see sites.js drawWonder).
  */
 export const WONDER_MOTIF_BY_ID = {
+  // Nepal (pipeline/build/wonders.py ids)
+  "peak-Q513": "peak", "peak-Q82019": "peak", "peak-Q168702": "peak", "peak-Q169986": "peak", "peak-Q170089": "peak", "peak-Q165440": "peak", "peak-Q170070": "peak", "peak-Q16466024": "peak", "whc-121bis-005": "stupa", "whc-121bis-003": "pagoda", "whc-121bis-007": "pagoda", "whc-121bis-001": "pagoda", "whc-666rev": "stupa", "whc-121bis-006": "pagoda", "whc-121bis-002": "pagoda", "whc-121bis-004": "stupa", "pa-Q2982581": "forest", "pa-Q1075023": "forest", "pa-Q2211959": "forest", "pa-Q3123431": "forest", "pa-Q6747003": "forest", "pa-Q4351267": "forest", "pa-Q808021": "forest", "pa-Q964013": "forest", "pa-Q5527796": "forest", "pa-Q11060571": "forest",
   // national parks and park units
   "nps-GRCA": "canyon", "nps-ZION": "canyon",
   "nps-ROMO": "peak", "nps-GLAC": "peak", "nps-GRTE": "peak", "nps-YOSE": "peak",
