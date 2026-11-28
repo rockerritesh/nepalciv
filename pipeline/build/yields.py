@@ -130,15 +130,20 @@ def median_age(rec: dict) -> float | None:
     return None
 
 
+def pop_25plus(rec: dict) -> int | None:
+    """Residents aged 25+ (Indv04 five-year groups 25-29 and up)."""
+    t = rec.get("Indv04_PopulationByFiveYear") or {}
+    vals = [v.get("rowtotal") or 0 for k, v in t.items() if k.isdigit() and int(k) >= 6]
+    return sum(vals) if vals else None
+
+
 def degree_share(rec: dict) -> float | None:
-    """Share of people aged 25+ with a bachelor's degree or higher (Indv18 'graduate' + 'post-graduate')."""
+    """Share of people aged 25+ with a bachelor's degree or higher (Indv18 'graduate' + 'post-graduate').
+
+    Indv18 covers only people who ever attended school, so the denominator is all residents aged 25+ (Indv04)."""
     t = rec.get("Indv18_PopulationByEduLevel") or {}
-    num = den = 0
-    for k, v in t.items():
-        if k.isdigit() and int(k) >= 14:  # 25-29 Years and older
-            den += v.get("rowtotal") or 0
-            num += (v.get("g_graduat") or 0) + (v.get("h_pgraduat") or 0)
-    return _share(num, den)
+    num = sum((v.get("g_graduat") or 0) + (v.get("h_pgraduat") or 0) for k, v in t.items() if k.isdigit() and int(k) >= 14)
+    return _share(num if t else None, pop_25plus(rec))
 
 
 def labour(rec: dict) -> tuple[int | None, float | None]:
