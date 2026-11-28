@@ -19,7 +19,7 @@ export function mount(ctx) {
   const { app, data, el, link } = ctx;
   const res = app.data.resources;
   if (!res) {
-    el.innerHTML = `<p class="adv-empty pad">resources.json is not built, so there is nothing to show here.</p>`;
+    el.innerHTML = `<p class="adv-empty pad">Power plants and other resource sites are not in this data build yet (resources.json). Nepal's hydropower will appear here once it is added.</p>`;
     return {};
   }
   const types = res.types;
@@ -32,7 +32,9 @@ export function mount(ctx) {
   const stateIdx = new Map(states.map((s, i) => [s.abbr, i]));
   // Draw groups in GROUPS order, plus any type the groups do not list.
   const listed = new Set(GROUPS.flatMap((g) => g.types));
-  const groups = GROUPS.map((g) => ({ ...g, types: g.types.filter((t) => typeById.has(t)) })).filter((g) => g.types.length);
+  // A group holding one mapped type is named after it ("Solar farms", not "Wind, solar & batteries").
+  const groups = GROUPS.map((g) => ({ ...g, types: g.types.filter((t) => typeById.has(t)) })).filter((g) => g.types.length)
+    .map((g) => (g.types.length === 1 && g.id !== "water" ? { ...g, label: `${typeById.get(g.types[0]).name.replace(/ \(shale play\)/, "")}s` } : g));
   const extra = types.filter((t) => !listed.has(t.id)).map((t) => t.id);
   if (extra.length) groups.push({ id: "other", label: "Other", types: extra });
 
@@ -42,12 +44,17 @@ export function mount(ctx) {
   // --- headline -------------------------------------------------------------------------------------------------
   const totalMW = mwTypes.reduce((a, t) => a + (nat[t.id]?.value || 0), 0);
   const sites = mwTypes.reduce((a, t) => a + (nat[t.id]?.count || 0), 0);
+  const hydroMW = ["hydro", "pumped_storage"].reduce((a, t) => a + (nat[t]?.value || 0), 0);
+  const mines = groups.find((g) => g.id === "mines");
+  const plays = (nat.oil?.count || 0) + (nat.gas?.count || 0);
   const top = el.appendChild(document.createElement("div"));
+  // Tiles only for what this build maps (Nepal: hydropower first; mines and oil & gas plays when there are any).
   top.innerHTML = tiles([
     { label: "Mapped power", value: mw(totalMW), sub: `${int(sites)} sites` },
-    { label: "Mines", value: int(groups.find((g) => g.id === "mines")?.types.reduce((a, t) => a + (nat[t]?.count || 0), 0) || 0), sub: "above size thresholds" },
-    { label: "Shale plays", value: int((nat.oil?.count || 0) + (nat.gas?.count || 0)), sub: "oil & gas hexes" },
-  ]) + `<p class="adv-callout">${esc(res.summary?.note || "Totals of the mapped sites only.")}</p>`;
+    ...(hydroMW > 0 ? [{ label: "Hydropower", value: mw(hydroMW), sub: totalMW > 0 ? `${Math.round((hydroMW / totalMW) * 100)}% of mapped power` : "" }] : []),
+    ...(mines ? [{ label: "Mines", value: int(mines.types.reduce((a, t) => a + (nat[t]?.count || 0), 0)), sub: "above size thresholds" }] : []),
+    ...(plays ? [{ label: "Oil & gas plays", value: int(plays), sub: "hexes" }] : []),
+  ].slice(0, 3)) + `<p class="adv-callout">${esc(res.summary?.note || "Totals of the mapped sites only.")}</p>`;
 
   // --- national mix ---------------------------------------------------------------------------------------------
   const mixBody = section(el, { title: "The national power mix", kicker: "Mapped sites above thresholds", note: "Capacity of the power sites on the map, by type. Small plants are not mapped, so this is <b>not</b> the country's total generating capacity: it shows where the large sites are and what they run on." });
@@ -94,8 +101,12 @@ export function mount(ctx) {
   });
   const slider = document.createElement("div");
   slider.className = "adv-slider";
-  slider.innerHTML = `<label><span>Minimum size</span><input type="range" min="0" max="3000" step="100" value="0" aria-label="Minimum power-site capacity in MW"><b>Any size</b></label>
-    <p class="adv-note adv-min-note" hidden>Mines and oil &amp; gas plays are hidden while a minimum is set: they are not measured in MW.</p>`;
+  // The slider spans the largest mapped site (Nepal's plants are hundreds of MW, not thousands).
+  const siteMax = Math.max(1, ...items.filter((it) => isMW(it.type) && fin(it.value)).map((it) => it.value));
+  const sStep = siteMax > 2000 ? 100 : siteMax > 400 ? 25 : siteMax > 80 ? 5 : 1;
+  const sMax = Math.max(sStep, Math.ceil(siteMax / sStep) * sStep);
+  slider.innerHTML = `<label><span>Minimum size</span><input type="range" min="0" max="${sMax}" step="${sStep}" value="0" aria-label="Minimum power-site capacity in MW"><b>Any size</b></label>
+    <p class="adv-note adv-min-note" hidden>Sites not measured in MW (mines, oil &amp; gas plays) are hidden while a minimum is set.</p>`;
   fBody.appendChild(slider);
   const range = slider.querySelector("input");
   range.addEventListener("input", () => {
@@ -116,13 +127,13 @@ export function mount(ctx) {
   const sizeSort = (r) => (isMW(r.type) && fin(r.value) ? r.value : null);
   const table = createTable(tBody, {
     caption: "Mapped resource sites",
-    search: "Search sites, states, operators",
+    search: "Search sites, provinces, operators",
     searchText: (r) => `${r.name} ${r.state || ""} ${r.detail || ""} ${typeById.get(r.type)?.name || ""}`,
     rank: true,
     columns: [
       { key: "name", label: "Site", align: "l", width: "minmax(0,1.7fr)", value: (r) => r.name, html: (r) => `<span class="ic">${glyph(typeById.get(r.type), 13)}</span>${esc(r.name)}` },
       { key: "type", label: "Type", align: "l", width: "minmax(0,1fr)", value: (r) => typeById.get(r.type)?.name, text: (r) => typeById.get(r.type)?.name.replace(/ \(shale play\)/, "") || r.type },
-      { key: "state", label: "State", align: "l", width: "46px", value: (r) => r.state, text: (r) => r.state || "–" },
+      { key: "state", label: "Province", short: "Prov.", align: "l", width: "46px", value: (r) => r.state, text: (r) => r.state || "–" },
       { key: "value", label: "Size", width: "minmax(0,.95fr)", value: sizeSort, text: (r) => sizeText(r), title: "Sort by capacity (MW; other units sort last)" },
     ],
     rows: [],
@@ -147,15 +158,15 @@ export function mount(ctx) {
     focusPoint(app, r.x, r.y, Math.min(app.cam.maxScale, Math.max(app.cam.scale, (app.cam.fitScale || 1) * 3.2)));
   }
 
-  // --- per state ------------------------------------------------------------------------------------------------
-  const sBody = section(el, { title: "Power by state", note: "Mapped capacity per state, by type. Click a state to filter everything to it; click it again to clear." });
+  // --- per province ---------------------------------------------------------------------------------------------
+  const sBody = section(el, { title: "Power by province", note: "Mapped capacity per province, by type. Click a province to filter everything to it; click it again to clear." });
   const stateRows = states
     .map((s, i) => ({ key: s.abbr, label: s.name, idx: i, parts: s.energy?.by_type || {}, total: s.energy?.total || 0, text: mw(s.energy?.total) }))
     .filter((r) => r.total > 0)
     .sort((a, b) => b.total - a.total);
   const stacks = stackedBars(sBody, {
     rows: stateRows, keys: mwTypes.map((t) => ({ key: t.id, label: t.name, color: t.color })), fmt: (v) => mw(v),
-    ariaLabel: "Mapped power capacity by state",
+    ariaLabel: "Mapped power capacity by province",
     onHover: (x) => {
       if (!x) return link.hover(null);
       const sIdx = x.row.idx;
@@ -179,11 +190,11 @@ export function mount(ctx) {
       <p>${esc(ty.description)}</p><span class="src">Source: ${esc(src ? `${src.title} (${src.vintage || src.publisher})` : ty.source)}</span></div></div>`;
   }).join("")}`).join("");
 
-  el.insertAdjacentHTML("beforeend", sourcesHtml(data, ["eia_860m", "eia_coal", "msha_mines", "eia_shale_plays"], [
-    "Only sites above each type's threshold are mapped (e.g. gas plants of 1,500 MW or more, wind clustered per hex at 500 MW or more), so totals are <b>not</b> state or national capacity.",
-    "Capacity is nameplate-style net summer capacity (MW), not how much electricity a site produces: a 1,000 MW solar farm generates far less in a year than a 1,000 MW nuclear plant.",
-    "Mines are sized by employees (MSHA) or coal output (EIA); oil and gas plays by area. These units cannot be added to MW.",
-    "A site counts in the state its operator files it under; a few border sites sit in a hex another state owns.",
+  el.insertAdjacentHTML("beforeend", sourcesHtml(data, [...types.map((t) => t.source), ...(res.sources || [])].filter(Boolean), [
+    "Only sites above each type's threshold are mapped, so totals are <b>not</b> province or national capacity.",
+    "Capacity is installed capacity (MW), not how much electricity a site produces: a run-of-river hydro plant makes far less in the dry season than its rating.",
+    ...(mines || plays ? ["Mines and oil &amp; gas plays are sized in their own units (output, workers or area), which cannot be added to MW."] : []),
+    "A site counts in the province its record names; a few border sites sit in a hex another province owns.",
   ]));
 
   // --- map ------------------------------------------------------------------------------------------------------
@@ -223,10 +234,10 @@ export function mount(ctx) {
     const sIdx = st.state ? stateIdx.get(st.state) : null;
     link.base({ dimOthers: true, states: sIdx != null ? new Set([sIdx]) : undefined });
     stateChip.innerHTML = st.state
-      ? `<span class="adv-fchip">State: <b>${esc(states[sIdx]?.name || st.state)}</b> · ${int(vis.length)} sites<button type="button" data-clear-state aria-label="Clear the state filter">✕</button></span>`
+      ? `<span class="adv-fchip">Province: <b>${esc(states[sIdx]?.name || st.state)}</b> · ${int(vis.length)} sites<button type="button" data-clear-state aria-label="Clear the province filter">✕</button></span>`
       : "";
     const r = (v) => 24 * Math.sqrt(v / vMax);
-    legendBox.innerHTML = sizeLegend([250, 1000, 4000].filter((v) => v <= vMax * 1.2), r, (v) => `${int(v)} MW`, "Circle area = capacity");
+    legendBox.innerHTML = sizeLegend([25, 100, 250, 1000, 4000].filter((v) => v <= vMax * 1.2).slice(-2), r, (v) => `${int(v)} MW`, "Circle area = capacity");
     mixBars.setSelected(st.on.size === 1 ? [...st.on][0] : null);
   }
   apply();

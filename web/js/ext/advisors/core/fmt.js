@@ -74,10 +74,10 @@ export function fmtShort(format, v) {
   }
 }
 
-/** Parse "1.5M", "250k", "12%", "$80K", "-3%" into a number in the field's units (pct → fraction). */
+/** Parse "1.5M", "250k", "12%", "Rs 80K", "-3%" into a number in the field's units (pct → fraction). */
 export function parseNum(text, format) {
   if (text == null) return null;
-  let s = String(text).trim().replace(/[,$\s]/g, "").replace(/^−/, "-");
+  let s = String(text).trim().replace(/^rs\.?/i, "").replace(/[,$\s]/g, "").replace(/^−/, "-");
   if (!s) return null;
   let isPct = false;
   if (s.endsWith("%")) { isPct = true; s = s.slice(0, -1); }

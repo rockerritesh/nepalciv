@@ -24,8 +24,17 @@ export const INDUSTRY = {
   other: { short: "Other services", color: "#4b4b4b" },
   public_admin: { short: "Government", color: "#3a5a4a" },
   government: { short: "Government", color: "#3a5a4a" },
+  // Nepal's census and NSO accounts keys
+  trade: { short: "Trade", color: "#8a6a1e" },
+  electricity: { short: "Electricity", color: "#2a5f86" },
+  water: { short: "Water & waste", color: "#2a6a7a" },
+  professional_admin: { short: "Professional", color: "#2b4f8a" },
+  households: { short: "Households", color: "#4b4b4b" },
+  extraterritorial: { short: "Int'l bodies", color: "#3a5a4a" },
 };
-export const industryIcon = (k) => `i-${k === "government" ? "public_admin" : k}`;
+// Icons drawn for the US industry keys; Nepal's keys borrow the closest one (as ui/infoPanel.js does).
+const ICON_ALIAS = { government: "public_admin", trade: "retail", electricity: "utilities", water: "utilities", households: "other", extraterritorial: "public_admin", professional_admin: "professional" };
+export const industryIcon = (k) => `i-${ICON_ALIAS[k] || k}`;
 
 // Land-use groups shown as a hex's "tile yield" (world.json pct keys → group). Cover ids give the map colour.
 export const LAND = [
@@ -36,9 +45,9 @@ export const LAND = [
 ];
 
 const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (Number.isFinite(v) ? v : 0), 0);
-const HEX_AREA = (R) => (3 * Math.sqrt(3) / 2) * R * R; // km² of one hex
+const HEX_AREA = (R) => (3 * Math.sqrt(3) / 2) * R * R; // area of one hex, in map units² (× unit_km² for km²)
 
-/** Industries by jobs (ACS C24030, where residents work) with location quotients vs the nation. */
+/** Industries by jobs (census, where residents work) with location quotients vs the nation. */
 export function jobIndustries(city, nation) {
   const n = nation.nation;
   const total = city.employed || sum(city.jobs) || 1;
@@ -57,7 +66,7 @@ export function jobIndustries(city, nation) {
     .sort((a, b) => b.jobs - a.jobs);
 }
 
-/** GDP by industry (BEA CAGDP2) with shares and location quotients vs U.S. GDP shares. */
+/** GDP by industry (NSO accounts; ≈ below the province) with shares and location quotients vs Nepal's GDP shares. */
 export function gdpIndustries(city, nation) {
   const g = city.gdp_by_industry;
   const ng = nation.nation.gdp_by_industry || {};
@@ -73,7 +82,7 @@ export function gdpIndustries(city, nation) {
       const share = value / total, natShare = (ng[key] || 0) / nTotal;
       return {
         key, value, share, natShare, lq: natShare > 0 ? share / natShare : null, estimated: est.has(key),
-        label: key === "government" ? "Government" : nation.industries?.[key] || key,
+        label: key === "government" ? "Government" : nation.gdp_industries?.[key] || nation.industries?.[key] || key,
         short: INDUSTRY[key]?.short || key, color: INDUSTRY[key]?.color || "#3a4a5e", icon: industryIcon(key),
       };
     })
@@ -85,7 +94,7 @@ export function gdpIndustries(city, nation) {
     const missing = Object.entries(g).filter(([, v]) => v == null).map(([k]) => k);
     rows.push({
       key: "undisclosed", value: und, share: und / total, natShare: 0, lq: null, undisclosed: true, missing,
-      label: "Undisclosed by BEA", short: "Undisclosed", color: "#4a5260", icon: "lock",
+      label: "Undisclosed", short: "Undisclosed", color: "#4a5260", icon: "lock",
     });
   }
   return rows;
@@ -140,7 +149,9 @@ export function buildModel(app, city) {
 
   // Per-hex tile yields.
   const density = lenses?.lenses?.find((l) => l.id === "density");
-  const area = HEX_AREA(grid.R);
+  // Map units are not km (world.json unit_km: Nepal's map unit is 0.16 km), and lens densities are people per km².
+  const uk = Number.isFinite(w.raw?.unit_km) && w.raw.unit_km > 0 ? w.raw.unit_km : 1;
+  const area = HEX_AREA(grid.R) * uk * uk;
   const tiles = footprint.map((cell) => {
     const d = density?.values?.[cell];
     return {
@@ -184,7 +195,7 @@ export function buildModel(app, city) {
   const residentsSum = tiles.reduce((a, t) => a + (t.residents || 0), 0);
 
   return {
-    city, N, nation, stateIdx, hexArea: area, stateRGB, states, footprint, mask, tiles, residentsSum,
+    city, N, nation, stateIdx, hexArea: area, stateRGB, states, footprint, mask, tiles, residentsSum, hasResources: !!resources,
     sites, siteCells, inds, gdpInds, free, districts: [], placed: [], inCity: [],
     bbox: Number.isFinite(x0) ? { x0, y0, x1, y1 } : null,
     peers,

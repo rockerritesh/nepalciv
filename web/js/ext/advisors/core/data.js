@@ -14,7 +14,45 @@ const COUNTY_LENS = {
   forest: "forest", developed: "developed",
   // county lenses: Religion Census, CDC PLACES wellbeing (id amenities), FEMA disasters, ACS veterans
   faith: "faith", faith_tradition: "faith_tradition", amenities: "amenities", disasters: "disasters", veterans_pct: "veterans",
+  // Nepal's census columns (counties.json = local levels) and their lenses in lenses.json
+  growth: "growth", sex_ratio: "sex_ratio", abroad: "abroad", abroad_gulf: "abroad_gulf", absent_study: "abroad_study", born_elsewhere: "born_elsewhere",
+  gdp_pc: "gdp_pc", motorcycle: "motorcycle", fridge: "fridge", renting: "renting", literacy: "literacy", internet: "broadband",
+  computer: "computer", lpg: "lpg", firewood: "firewood", electricity: "electricity", piped_water: "piped_water", flush_toilet: "flush_toilet",
+  crop: "farmland",
 };
+// Nepal's own census profile of each city and province (cities.json / states.json), as fields of those levels:
+// [field key, source key in the file, label, format, unit, group, higher_is, description]. Keys follow the
+// local-level columns where the measure is the same (bachelors = degrees, abroad = absentee_rate), so the three
+// levels line up in the Explorer; the area's own figure wins over a roll-up of its local levels.
+const PROFILE = [
+  ["median_age", "median_age", "Median age", "years", "years", "People", "neutral", "Median age of residents (interpolated within five-year age groups)."],
+  ["sex_ratio", "sex_ratio", "Men per 100 women", "float", "men per 100 women", "People", "neutral", "Resident males per 100 females."],
+  ["households", "households", "Households", "int", "households", "People", "neutral", "Households counted on census day."],
+  ["household_size", "household_size", "Household size", "float", "people per household", "People", "neutral", "Residents ÷ households."],
+  ["abroad", "absentee_rate", "People abroad", "pct", "absentees per resident", "Migration", "neutral", "Household members living abroad on census day ÷ residents."],
+  ["absentees", "absentees", "Absentees", "int", "people", "Migration", "neutral", "Household members living abroad on census day."],
+  ["absent_households", "absent_households", "Households with someone abroad", "pct", "share of households", "Migration", "neutral", "Households with at least one member living abroad."],
+  ["abroad_gulf", "absent_gulf", "Abroad in the Gulf", "pct", "share of absentees", "Migration", "neutral", "Share of absentees in the Gulf countries and the rest of the Middle East."],
+  ["absent_india", "absent_india", "Abroad in India", "pct", "share of absentees", "Migration", "neutral", "Share of absentees in India."],
+  ["absent_study", "absent_study", "Abroad to study", "pct", "share of absentees", "Migration", "neutral", "Share of absentees who went abroad to study."],
+  ["born_elsewhere", "born_elsewhere", "Born in another district", "pct", "share of residents", "Migration", "neutral", "Residents born in another district of Nepal."],
+  ["foreign_born", "foreign_born", "Born abroad", "pct", "share of residents", "Migration", "neutral", "Residents born in another country."],
+  ["literacy", "literacy", "Literacy", "pct", "share of people 5+", "Knowledge", "good", "Can read and write, people aged 5 and over."],
+  ["bachelors", "degrees", "Degrees", "pct", "share of adults 25+", "Knowledge", "good", "Bachelor's degree or higher, adults 25 and over."],
+  ["internet", "internet", "Internet", "pct", "share of households", "Knowledge", "good", "Households with an internet connection."],
+  ["computer", "computer", "Computer", "pct", "share of households", "Knowledge", "good", "Households with a computer or laptop."],
+  ["lpg", "lpg", "Cooks with gas", "pct", "share of households", "Daily life", "good", "Main cooking fuel LPG."],
+  ["firewood", "firewood", "Cooks with firewood", "pct", "share of households", "Daily life", "neutral", "Main cooking fuel firewood."],
+  ["electricity", "electricity", "Electric light", "pct", "share of households", "Daily life", "good", "Main source of light: grid electricity."],
+  ["piped_water", "piped_water", "Piped water", "pct", "share of households", "Daily life", "good", "Tap or piped drinking water."],
+  ["flush_toilet", "flush_toilet", "Flush toilet", "pct", "share of households", "Daily life", "good", "Households with a flush toilet."],
+  ["no_toilet", "no_toilet", "No toilet", "pct", "share of households", "Daily life", "bad", "Households without a toilet."],
+  ["motorcycle", "motorcycle", "Motorcycle", "pct", "share of households", "Prosperity", "good", "Households with a motorcycle or scooter."],
+  ["car", "car", "Car", "pct", "share of households", "Prosperity", "good", "Households with a car, jeep or van."],
+  ["fridge", "fridge", "Refrigerator", "pct", "share of households", "Prosperity", "good", "Households with a refrigerator."],
+  ["home_owned", "home_owned", "Owns their home", "pct", "share of households", "Prosperity", "neutral", "Households living in a house they own."],
+  ["renting", "renting", "Renting", "pct", "share of households", "Prosperity", "neutral", "Households living in a rented house."],
+];
 // County measures we can roll up to states and metros as population-weighted means.
 const ROLLUP = ["density", "poverty", "median_age", "foreign_born", "bachelors", "broadband", "commute", "homeownership", "uninsured", "faith", "amenities"];
 // Rolled-up means that only approximate the area's true value (a median, a mean of rates or of an index).
@@ -24,7 +62,7 @@ const APPROX = new Set(["median_age", "commute", "faith", "amenities"]);
 const SUMS = [["veterans", "veterans_pct"], ["armed_forces", "armed_forces_pct"]];
 const LAND_KEYS = ["forest", "crop", "pasture", "grass", "shrub", "wetland", "developed"];
 export const LAND_LABEL = {
-  forest: "Forest", crop: "Cropland", pasture: "Pasture & hay", grass: "Grassland", shrub: "Scrub & desert", wetland: "Wetland", developed: "Built-up",
+  forest: "Forest", crop: "Cropland", pasture: "Pasture", grass: "Grassland & meadow", shrub: "Shrubland", wetland: "Wetland", developed: "Built-up",
 };
 export const LAND_COLOR = {
   forest: "#3f7a3a", crop: "#d2c457", pasture: "#93b852", grass: "#b9b06a", shrub: "#c9a874", wetland: "#4f9a86", developed: "#9a8f9e",
@@ -60,41 +98,52 @@ export function buildData(app) {
 
   const srcTitle = new Map(sources.map((s) => [s.id, s]));
   const nat = nation.nation || {};
-  const vintage = nation.vintage || "ACS 1-year";
-  const countyVintage = counties?.vintage || "ACS 5-year";
+  const vintage = nation.vintage || "Census 2021";
+  const countyVintage = counties?.vintage || "Census 2021";
+  const yrs = (nat.growth_years || []).join("–");
 
   // --- fields ---------------------------------------------------------------------------------------------------
   const F = (key, label, format, o = {}) => ({ key, label, format, unit: o.unit || null, higher_is: o.higher_is || "neutral", source: o.source || "", description: o.description || "", lens: o.lens || null, group: o.group || "Economy", derived: !!o.derived });
-  const econFields = (src) => [
-    F("population", "Population", "int", { unit: "people", source: src, group: "People", description: `Residents (${vintage}, B01003).`, lens: "density" }),
-    F("growth", "Growth", "signed", { unit: "population change", higher_is: "neutral", source: "pep_population", group: "People", description: `Population change ${(nat.growth_years || []).join("–")} (Census population estimates, same borders both years).` }),
-    F("gdp", "GDP", "money", { unit: "$ per year", source: "bea_gdp", description: `${nation.gdp_vintage || "BEA"}: GDP in current dollars, counted where the work is done.` }),
-    F("gdp_pc", "GDP per person", "usd", { unit: "$ per resident", higher_is: "good", source: "bea_gdp", description: "GDP ÷ residents (BEA GDP year ÷ ACS population year)." }),
+  const gdpEst = "Nepal publishes GDP only for the nation and its 7 provinces; below that it is an estimate (≈): each province's GDP in each industry, split by the area's share of the province's workers in that industry (Census 2021).";
+  const econFields = (src, est = false) => [
+    F("population", "Population", "int", { unit: "people", source: src, group: "People", description: `Residents on census day (${vintage}).`, lens: "density" }),
+    F("growth", "Growth", "signed", { unit: "population change", higher_is: "neutral", source: "np_census2011", group: "People", lens: "growth", description: `Population change ${yrs} between the censuses of 2011 and 2021 (2011 re-tabulated on today's local levels).` }),
+    F("gdp", est ? "GDP ≈" : "GDP", "money", { unit: est ? "Rs per year (estimate)" : "Rs per year", source: "np_gdp", description: `${nation.gdp_vintage || "NSO provincial accounts"}: GDP in current rupees.${est ? ` ${gdpEst}` : ""}` }),
+    F("gdp_pc", est ? "GDP per person ≈" : "GDP per person", "usd", { unit: est ? "Rs per resident (estimate)" : "Rs per resident", higher_is: "good", source: "np_gdp", lens: est ? "gdp_pc" : null, description: `GDP ÷ residents (GDP of ${nat.gdp_year || "the latest year"} ÷ the ${nation.year || 2021} census population).${est ? ` ${gdpEst}` : ""}` }),
     F("median_income", "Income", "usd", { unit: "median household income", higher_is: "good", source: src, group: "Prosperity", description: `Median household income (${vintage}).`, lens: "income" }),
     F("median_rent", "Rent", "usd", { unit: "median gross rent / month", source: src, group: "Prosperity", description: `Median gross rent per month (${vintage}).` }),
     F("home_value", "Home value", "usd", { unit: "median home value", source: src, group: "Prosperity", description: `Median value of owner-occupied homes (${vintage}).`, lens: "home" }),
     F("affordability", "Home value ÷ income", "ratio", { unit: "years of income", higher_is: "bad", group: "Prosperity", description: "Median home value ÷ median household income: how many years of income a typical home costs.", derived: true }),
     F("rent_burden", "Rent ÷ income", "pct", { unit: "median rent × 12 ÷ median income", higher_is: "bad", source: src, group: "Prosperity", description: "Median rent × 12 ÷ median household income (a ratio of medians, not the share of renters who are burdened)." }),
-    F("unemployment", "Unemployment", "pct", { unit: "unemployed ÷ labour force", higher_is: "bad", source: src, group: "Prosperity", description: `Unemployed ÷ civilian labour force (${vintage}, B23025).` }),
+    F("unemployment", "Unemployment", "pct", { unit: "unemployed ÷ economically active", higher_is: "bad", source: src, group: "Prosperity", description: `Unemployed ÷ economically active population aged 10+ (${vintage}).` }),
     F("employed", "Employed", "int", { unit: "employed residents", source: src, description: `Employed residents, where they live (${vintage}).` }),
     ...(nation.yields || []).filter((y) => y.unit !== "usd").map((y) => F(`y_${y.key}`, `${y.label} workers`, "int", { unit: "workers", source: src, group: "Yields", description: y.description })),
   ];
-  const rollupFields = () => counties ? [...ROLLUP.map((k) => {
+  // The census profile fields a level's own rows carry (cities.json / states.json); empty columns are left out.
+  const profileFields = (list) => PROFILE.filter(([, from]) => list.some((o) => o?.[from] != null))
+    .map(([key, , label, format, unit, group, higher_is, description]) => F(key, label, format, { unit, group, higher_is, source: "np_census2021", lens: COUNTY_LENS[key] || null, description: `${description.replace(/\.$/, "")} (${vintage}).` }));
+  const profileValues = (o) => {
+    const out = {};
+    for (const [key, from] of PROFILE) if (o?.[from] != null) out[key] = o[from];
+    return out;
+  };
+  // exclude: keys the level already has from its own rows (their own figure beats a roll-up).
+  const rollupFields = (exclude = new Set()) => counties ? [...ROLLUP.map((k) => {
     const f = counties.fields.find((x) => x.key === k);
-    if (!f) return null;
+    if (!f || exclude.has(k)) return null;
     const approx = APPROX.has(k);
     return F(k, f.label + (approx ? " ≈" : ""), f.format, {
       unit: f.unit, higher_is: f.higher_is, source: f.source || "acs_5yr", group: groupOf(k), lens: COUNTY_LENS[k],
-      description: k === "density" ? `Residents ÷ land area, summed over member counties (${countyVintage}).`
-        : `${f.description} Rolled up from counties as a population-weighted mean${approx ? " (an approximation: not the area's own figure)" : ""}${f.source === "acs_5yr" || !f.source ? ` (${countyVintage})` : ""}.`,
+      description: k === "density" ? `Residents ÷ land area, summed over its local levels (${countyVintage}).`
+        : `${f.description} Rolled up from local levels as a population-weighted mean${approx ? " (an approximation: not the area's own figure)" : ""} (${countyVintage}).`,
       derived: true,
     });
   }), ...SUMS.flatMap(([n, p]) => {
     const fn = counties.fields.find((x) => x.key === n), fp = counties.fields.find((x) => x.key === p);
     if (!fn || !fp) return [];
     return [
-      F(n, fn.label, fn.format, { unit: fn.unit, source: fn.source, group: groupOf(n), description: `${fn.description} Summed over member counties (${countyVintage}).`, derived: true }),
-      F(p, fp.label, fp.format, { unit: fp.unit, source: fp.source, group: groupOf(p), lens: COUNTY_LENS[p], description: `${fp.description} Summed counts over member counties ÷ their summed base populations (${countyVintage}).`, derived: true }),
+      F(n, fn.label, fn.format, { unit: fn.unit, source: fn.source, group: groupOf(n), description: `${fn.description} Summed over its local levels (${countyVintage}).`, derived: true }),
+      F(p, fp.label, fp.format, { unit: fp.unit, source: fp.source, group: groupOf(p), lens: COUNTY_LENS[p], description: `${fp.description} Summed counts over its local levels ÷ their summed base populations (${countyVintage}).`, derived: true }),
     ];
   })].filter(Boolean) : [];
 
@@ -181,17 +230,18 @@ export function buildData(app) {
   const stateRows = (Array.isArray(states) ? states : []).map((s, idx) => ({
     key: s.abbr, name: s.name, sub: s.abbr, level: "states", ref: idx,
     v: {
-      name: s.name, abbr: s.abbr, ...econValues(s), ...rolled(roll.states, s.abbr),
+      name: s.name, abbr: s.abbr, ...econValues(s), ...rolled(roll.states, s.abbr), ...profileValues(s),
       ...Object.fromEntries(LAND_KEYS.map((k) => [`land_${k}`, s.land?.[k] ?? null])),
       energy_mw: s.energy ? s.energy.total : null,
     },
   }));
-  const landFields = LAND_KEYS.map((k) => F(`land_${k}`, LAND_LABEL[k], "pct", { unit: "share of land", source: "nlcd", group: "Land", description: `Share of the land in ${LAND_LABEL[k].toLowerCase()} (NLCD, mean over the area's hexes).`, lens: k === "forest" ? "forest" : k === "developed" ? "developed" : null }));
-  const energyField = F("energy_mw", "Mapped power", "mw", { unit: "MW of mapped sites", source: "eia_860m", group: "Energy", description: "Capacity of the power sites mapped as resources (each type above its size threshold): not the total generating capacity." });
+  const landFields = LAND_KEYS.map((k) => F(`land_${k}`, LAND_LABEL[k], "pct", { unit: "share of land", source: "worldcover", group: "Land", description: `Share of the land in ${LAND_LABEL[k].toLowerCase()} (ESA WorldCover 2021, mean over the area's hexes).`, lens: k === "forest" ? "forest" : k === "developed" ? "developed" : k === "crop" ? "farmland" : null }));
+  const energyField = F("energy_mw", "Mapped power", "mw", { unit: "MW of mapped sites", source: resources?.types?.find((t) => t.unit === "MW")?.source || "", group: "Energy", description: "Capacity of the power sites mapped as resources (each type above its size threshold): not the total generating capacity." });
+  const stateProfile = profileFields(Array.isArray(states) ? states : []);
   const states_ = makeLevel({
-    id: "states", label: "States", noun: "state",
+    id: "states", label: "Provinces", noun: "province",
     rows: stateRows,
-    fields: [F("name", "State", "text", { group: "Name" }), ...econFields("acs_1yr"), ...rollupFields(), F("land_km2", "Land area", "km2", { unit: "km²", source: "census_gazetteer", group: "Land", derived: true }), ...landFields, energyField],
+    fields: [F("name", "Province", "text", { group: "Name" }), ...econFields("np_census2021"), ...stateProfile, ...rollupFields(new Set(stateProfile.map((f) => f.key))), F("land_km2", "Land area", "km2", { unit: "km²", source: "np_boundaries", group: "Land", derived: true, description: "Sum of its local levels' boundary areas." }), ...landFields, energyField],
     highlight: (rows) => ({ states: new Set(rows.map((r) => r.ref)) }),
     rowAtCell: (cell, byKey) => (owner[cell] >= 0 ? stateRows[owner[cell]] || null : null),
     focus: (row) => app.selectState(row.ref, { fly: true }),
@@ -200,17 +250,18 @@ export function buildData(app) {
 
   // --- metros ---------------------------------------------------------------------------------------------------
   const metroRows = cities.map((c) => ({
-    key: c.id, name: c.name, sub: (c.states || []).join("–"), level: "metros", ref: c,
+    key: c.id, name: c.name, sub: c.district || (c.states || []).join("–"), level: "metros", ref: c,
     v: {
-      name: c.name, states: (c.states || []).join("–"), kind: c.metro === false ? "Micro" : "Metro",
-      ...econValues(c), ...rolled(roll.metros, c.id), energy_mw: mwByMetro.get(c.id) ?? 0,
+      name: c.name, states: (c.states || []).join("–"), district: c.district ?? null, kind: c.kind_label || (c.metro === false ? "Micro" : "Metro"),
+      ...econValues(c), ...rolled(roll.metros, c.id), ...profileValues(c), energy_mw: resources ? mwByMetro.get(c.id) ?? 0 : null,
     },
   }));
   const metroByCity = new Map(metroRows.map((r) => [r.ref, r]));
+  const metroProfile = profileFields(cities);
   const metros = makeLevel({
-    id: "metros", label: "Metros", noun: "metro",
+    id: "metros", label: "Cities", noun: "city",
     rows: metroRows,
-    fields: [F("name", "Metro", "text", { group: "Name" }), F("states", "States", "text", { group: "Name" }), F("kind", "Type", "text", { group: "Name", description: "Metropolitan (50,000+ urban core) or micropolitan area (OMB)." }), ...econFields("acs_1yr"), ...rollupFields(), F("land_km2", "Land area", "km2", { unit: "km²", source: "census_gazetteer", group: "Land", derived: true }), energyField],
+    fields: [F("name", "City", "text", { group: "Name" }), F("states", "Province", "text", { group: "Name" }), F("district", "District", "text", { group: "Name" }), F("kind", "Type", "text", { group: "Name", description: "Metropolitan city, sub-metropolitan city or municipality: Nepal's 293 urban local levels." }), ...econFields("np_census2021", true), ...metroProfile, ...rollupFields(new Set(metroProfile.map((f) => f.key))), F("land_km2", "Land area", "km2", { unit: "km²", source: "np_boundaries", group: "Land", derived: true, description: "Area of the city's local-level boundary." }), energyField],
     highlight: (rows, o = {}) => {
       const cells = new Set();
       for (const r of rows) for (const c of r.ref.footprint || [r.ref.cell]) cells.add(c);
@@ -233,7 +284,7 @@ export function buildData(app) {
       cols.forEach((k, j) => (v[k] = r[j]));
       v.metro = v.cbsa ? cityName.get(v.cbsa) || null : null;
       if (v.faith_tradition != null) v.faith_tradition = tradName.get(v.faith_tradition) || v.faith_tradition;
-      return { key: v.geoid, name: shortCounty(v.name), full: v.name, sub: v.state, level: "counties", ref: i, v };
+      return { key: v.geoid, name: shortCounty(v.name), full: v.name, sub: v.district || v.state, level: "counties", ref: i, v };
     });
     // counties.json rows follow world.json counties; map by geoid anyway in case they ever diverge.
     const worldIdx = new Map((w.raw.counties || []).map((c, k) => [c.geoid, k]));
@@ -242,11 +293,11 @@ export function buildData(app) {
     // Counties smaller than a hex own no cell: counties.json `cell` (the hex nearest the county's centre) stands in.
     const cellsOfRow = (r) => countyCells.get(r.ref) || (Number.isInteger(r.v.cell) ? [r.v.cell] : []);
     const fields = counties.fields.filter((f) => f.key !== "cbsa" && f.key !== "geoid" && f.key !== "cell").map((f) => ({
-      ...F(f.key, f.key === "name" ? "County" : f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOf(f.key) }),
+      ...F(f.key, f.key === "name" ? "Local level" : f.label, f.format, { unit: f.unit, higher_is: f.higher_is, source: f.source, description: f.description, lens: COUNTY_LENS[f.key], group: groupOf(f.key) }),
     }));
-    fields.splice(2, 0, F("metro", "Metro", "text", { group: "Name", description: "The metro or micro area the county belongs to (OMB), if it is on the map." }));
+    fields.splice(2, 0, F("metro", "City", "text", { group: "Name", description: "The city on the map that this local level is (urban local levels only)." }));
     counties_ = makeLevel({
-      id: "counties", label: "Counties", noun: "county",
+      id: "counties", label: "Local levels", noun: "local level",
       rows: countyRows, fields,
       highlight: (rows) => {
         const cells = new Set();
@@ -256,7 +307,7 @@ export function buildData(app) {
       rowAtCell: (cell) => (countyOf[cell] >= 0 ? rowByWorld.get(countyOf[cell]) || null : null),
       focus: (row) => {
         let cells = cellsOfRow(row);
-        // A county smaller than a hex owns no cell: frame its metro instead, or open its state.
+        // A local level smaller than a hex owns no cell: frame its city instead, or open its province.
         if (!cells.length && row.v.cbsa) cells = cities.find((c) => c.id === row.v.cbsa)?.footprint || [];
         if (!cells.length) return app.selectState(row.v.state, { fly: true });
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -287,12 +338,13 @@ export function shortCounty(name) {
 }
 
 function groupOf(k) {
-  if (["population", "density", "median_age", "foreign_born", "growth"].includes(k)) return "People";
-  if (["income", "home_value", "poverty", "homeownership", "uninsured"].includes(k)) return "Prosperity";
-  if (["bachelors", "broadband"].includes(k)) return "Knowledge";
-  if (["commute"].includes(k)) return "Daily life";
+  if (["population", "density", "median_age", "growth", "households", "sex_ratio"].includes(k)) return "People";
+  if (["foreign_born", "abroad", "absentees", "abroad_gulf", "absent_study", "born_elsewhere"].includes(k)) return "Migration";
+  if (["income", "home_value", "poverty", "homeownership", "uninsured", "gdp_pc", "motorcycle", "fridge", "renting"].includes(k)) return "Prosperity";
+  if (["bachelors", "broadband", "literacy", "internet", "computer"].includes(k)) return "Knowledge";
+  if (["commute", "lpg", "firewood", "electricity", "piped_water", "flush_toilet"].includes(k)) return "Daily life";
   if (["forest", "crop", "pasture", "developed", "land_km2"].includes(k)) return "Land";
-  if (["name", "state", "metro"].includes(k)) return "Name";
+  if (["name", "state", "metro", "district", "kind"].includes(k)) return "Name";
   if (["faith", "faith_tradition"].includes(k)) return "Faith";
   if (["amenities", "mhlth", "loneliness"].includes(k)) return "Wellbeing";
   if (["disasters"].includes(k)) return "Hazards";
@@ -301,6 +353,9 @@ function groupOf(k) {
 }
 
 function makeLevel(def) {
+  // A column with no value in any row (US-only measures such as median income, rent or home value, which Nepal's
+  // census does not publish) is left out rather than shown as a column of dashes.
+  def.fields = def.fields.filter((f) => f.key === "name" || def.rows.some((r) => r.v[f.key] != null && r.v[f.key] !== ""));
   const fieldByKey = new Map(def.fields.map((f) => [f.key, f]));
   const byKey = new Map(def.rows.map((r) => [r.key, r]));
   return {
@@ -421,38 +476,55 @@ function extendDistricts(data, d) {
   }
 }
 
-// Citizens: a few telling shares of each ACS row (the City View draws the whole mix as person icons).
+// Citizens: a few telling shares of each citizens.json row (the City View draws the whole mix as person icons). The
+// keys are usaciv's; the labels come from the file's groups (Nepal: ISCO occupation groups, census age bands,
+// SEE / +2 schooling, birthplace by district). Categories the file marks unused, and rows it leaves empty (commute:
+// not in Nepal's census), add no column.
 const CZ = [
-  ["workforce", "executive", "Executives & managers"], ["workforce", "engineer", "Engineers & scientists"], ["workforce", "healer", "Health workers"],
-  ["workforce", "service", "Service workers"], ["workforce", "farmer", "Farmers & foresters"], ["workforce", "builder", "Builders & repairers"],
-  ["workforce", "maker", "Factory & transport workers"],
-  ["age", "child", "Children"], ["age", "young", "Young adults"], ["age", "elder", "Elders 65+"],
-  ["commute", "drove_alone", "Drive alone"], ["commute", "transit", "Public transit"], ["commute", "walk", "Walk to work"], ["commute", "home", "Work from home"],
-  ["education", "graduate", "Graduate degrees"],
-  ["nativity", "born_in_state", "Born in the state"], ["nativity", "foreign_born", "Born abroad (1-yr)"],
+  ["workforce", "executive"], ["workforce", "engineer"], ["workforce", "healer"],
+  ["workforce", "service"], ["workforce", "farmer"], ["workforce", "builder"],
+  ["workforce", "maker"],
+  ["age", "child"], ["age", "young"], ["age", "elder"],
+  ["commute", "drove_alone"], ["commute", "transit"], ["commute", "walk"], ["commute", "home"],
+  ["education", "graduate"],
+  ["nativity", "born_in_state"], ["nativity", "foreign_born"],
 ];
+const CZ_UNIT = { workforce: "share of workers", age: "share of residents", commute: "share of workers", education: "share of adults 25+", nativity: "share of residents" };
 function extendCitizens(data, cz) {
   const { metros } = data.levels;
-  const vint = cz.vintage || "ACS 1-year";
-  const label = new Map(Object.entries(cz.groups || {}).flatMap(([row, list]) => list.map((g) => [`${row}.${g.key}`, g.label])));
+  const vint = cz.vintage || "Census 2021";
+  const label = new Map(Object.entries(cz.groups || {}).flatMap(([row, list]) => (list || []).map((g) => [`${row}.${g.key}`, g.label])));
   const rowDesc = cz.rows || {};
   const grp = { workforce: "Citizens: work", age: "Citizens: age", commute: "Citizens: commute", education: "Citizens: education", nativity: "Citizens: origin" };
+  const cities = Object.values(cz.cities || {});
+  const used = ([row, key]) => {
+    const l = label.get(`${row}.${key}`);
+    return !!l && !/^\(not used/i.test(l) && cities.some((c) => c?.[row]?.shares?.[key] > 0);
+  };
+  const colLabel = (row, key) => {
+    const l = label.get(`${row}.${key}`);
+    return row === "nativity" ? `Born in ${l.charAt(0).toLowerCase()}${l.slice(1)}` : l;
+  };
+  const cols = CZ.filter(used);
+  const hasMedian = cities.some((c) => c?.age?.median != null);
+  const hasDegree = cities.some((c) => c?.education?.bachelors_plus != null);
   metros.addFields([
-    ...CZ.map(([row, key, lbl]) => F4(`cz_${key}`, lbl, "pct", {
-      unit: `share of ${(rowDesc[row] || row).toLowerCase()}`, source: "acs_1yr", group: grp[row],
-      description: `${label.get(`${row}.${key}`) || lbl}: share of ${(rowDesc[row] || row).toLowerCase()} (${vint}). Blank where Census left the area out of that table.${row === "commute" ? " Shares of workers, not of all residents." : ""}`,
+    ...cols.map(([row, key]) => F4(`cz_${key}`, colLabel(row, key), "pct", {
+      unit: CZ_UNIT[row], source: (cz.sources || [])[0] || "np_census2021", group: grp[row],
+      description: `${label.get(`${row}.${key}`)}: share of ${(rowDesc[row] || row).toLowerCase()}, ${vint}.`,
     })),
-    F4("cz_median_age", "Median age (1-yr)", "years", { unit: "years", source: "acs_1yr", group: grp.age, description: `Median age of residents, ACS B01002 (${vint}): the area's own median, unlike the county roll-up.` }),
-    F4("cz_degree", "Bachelor's or more (1-yr)", "pct", { unit: "of adults 25+", source: "acs_1yr", group: grp.education, description: `Adults 25+ with a bachelor's degree or higher (${vint}, C15003).` }),
-    F4("cz_specialist", "Most over-represented citizen", "text", { source: "acs_1yr", group: "Citizens", description: `The category most over-represented against the national share (at least 1.5×). ${cz.rule?.text || ""}` }),
+    // The city's own median age and degree share are already columns (from cities.json); add these only otherwise.
+    ...(hasMedian && !metros.field("median_age") ? [F4("cz_median_age", "Median age (citizens)", "years", { unit: "years", source: "np_census2021", group: grp.age, description: `Median age of residents (${vint}).` })] : []),
+    ...(hasDegree && !metros.field("bachelors") ? [F4("cz_degree", "Bachelor's or more", "pct", { unit: "of adults 25+", source: "np_census2021", group: grp.education, description: `Adults 25+ with a bachelor's degree or higher (${vint}).` })] : []),
+    F4("cz_specialist", "Most over-represented citizen", "text", { source: "np_census2021", group: "Citizens", description: `The category most over-represented against Nepal's share (at least 1.5×). ${cz.rule?.text || ""}` }),
   ]);
   for (const r of metros.rows) {
     const c = cz.cities?.[r.key];
-    for (const [row, key] of CZ) r.v[`cz_${key}`] = c?.[row]?.shares?.[key] ?? null;
+    for (const [row, key] of cols) r.v[`cz_${key}`] = c?.[row]?.shares?.[key] ?? null;
     r.v.cz_median_age = c?.age?.median ?? null;
     r.v.cz_degree = c?.education?.bachelors_plus ?? null;
     const sp = (c?.specialists || []).find((s) => s.ratio >= 1);
-    r.v.cz_specialist = sp ? `${label.get(`${sp.row}.${sp.key}`) || sp.key} ×${sp.ratio.toFixed(1)}${c.reliable === false ? " (micro: rough)" : ""}` : null;
+    r.v.cz_specialist = sp ? `${label.get(`${sp.row}.${sp.key}`) || sp.key} ×${sp.ratio.toFixed(1)}${c.reliable === false ? " (rough)" : ""}` : null;
   }
 }
 

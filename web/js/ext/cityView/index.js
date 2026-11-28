@@ -57,20 +57,26 @@ export async function install(app) {
     b.type = "button";
     b.className = "cv-open";
     b.innerHTML = `<span class="cv-open-ic" aria-hidden="true">${icon("layers", "▦", { size: 15 })}</span><span>Open City View</span><span class="cv-open-go" aria-hidden="true">›</span>`;
-    b.title = `Open ${city.name} in the City View: its metro on the map, citizens, economy, workforce, resources and peers`;
+    b.title = `Open ${city.name} in the City View: the city on the map, its citizens, economy, workforce, resources and peers`;
     b.onclick = () => openCityView(city);
     head.appendChild(b);
     addDistrictsLink(panel, city);
   }
 
-  // The quick panel's industry list (ACS C24030: where residents work) is not the City View's Districts (BLS QCEW:
-  // industries concentrated in the metro's own jobs). A line under it says so and opens the Districts tab.
+  // The quick panel's industry list (the census: where residents work) is not the City View's Districts
+  // (districts.json: industries concentrated in the city's own jobs). A line under it says so and opens the
+  // Districts tab, only when this build has districts.json (Nepal's does not yet).
   function addDistrictsLink(panel, city) {
+    if (app.data.districts === null) return;
+    if (app.data.districts === undefined) {
+      app.loadData("districts").then((d) => { if (d && app.state.selectedCity === city) addDistrictsLink(panel, city); }, () => {});
+      return;
+    }
     const sec = [...panel.querySelectorAll(".cp-section")].find((s) => /where (people|residents) work/i.test(s.querySelector("h3")?.textContent || ""));
     if (!sec || sec.querySelector(".cv-plink")) return;
     const p = document.createElement("p");
     p.className = "cv-plink";
-    p.innerHTML = `These are residents' industries (ACS). The metro's specialised districts, from jobs counted at employers (BLS QCEW), are in the City View. <button type="button">Districts ›</button>`;
+    p.innerHTML = `These are residents' industries (census). The city's specialised districts, from jobs counted at employers, are in the City View. <button type="button">Districts ›</button>`;
     p.querySelector("button").onclick = () => openCityView(city, { section: "districts" });
     sec.appendChild(p);
   }
@@ -135,6 +141,7 @@ export async function install(app) {
         onDistricts: (list) => {
           if (cv.model !== m) return;
           placeDistricts(m, list);
+          updateLegend(m); // the "districts are schematic" lines show only when there are districts
           app.requestDraw();
         },
       });
@@ -188,6 +195,7 @@ export async function install(app) {
   // --- map legend (schematic note) --------------------------------------------------------------------------------
   // One line (swatch · NAME · N hexes · ⓘ); the ⓘ opens the key and the note on the schematic districts. On
   // desktop the "districts are schematic" line stays visible while folded; on phones only the one line shows.
+  // Without districts (no districts.json, as in Nepal's build so far) the district lines are left out.
   const LEGEND_KEY = "cityview.legendOpen";
   let legendOpen = null; // null: not chosen by the viewer yet
   try {
@@ -210,15 +218,16 @@ export async function install(app) {
     }
     const col = `rgb(${m.stateRGB.map((v) => v | 0).join(",")})`;
     const n = m.footprint.length;
-    cv.legend.setAttribute("aria-label", `${m.city.name} metro on the map`);
+    const hasDistricts = (m.districts || []).length > 0;
+    cv.legend.setAttribute("aria-label", `${m.city.name} on the map`);
     cv.legend.innerHTML = `
       <div class="cv-ml-t"><i class="cv-ml-sw" style="--sc:${col}"></i><b title="${esc(m.city.full || m.city.name)}">${esc(m.city.name)}</b><span class="cv-ml-k">· ${n} hex${n === 1 ? "" : "es"}</span><button type="button" class="cv-ml-i" aria-controls="cv-ml-body" title="Map key">i</button></div>
-      <div class="cv-ml-sch">${icon("layers", "▦", { size: 11 })}District positions are schematic</div>
+      ${hasDistricts ? `<div class="cv-ml-sch">${icon("layers", "▦", { size: 11 })}District positions are schematic</div>` : ""}
       <div class="cv-ml-body" id="cv-ml-body">
         <div class="cv-ml-r"><span class="cv-ml-pill">${icon("pop", "👥", { size: 11 })}≈</span>residents per hex <small>(density × area)</small></div>
         <div class="cv-ml-r"><span class="cv-ml-pill">${icon("l-developed", "▦", { size: 11 })}%</span>main land use</div>
-        <div class="cv-ml-r"><span class="cv-ml-hex" aria-hidden="true"></span>districts: real specialisations <small>(BLS QCEW)</small></div>
-        <p class="cv-ml-n">The districts are real (industries with a high share of the metro's jobs), but their positions are schematic: they are not where the jobs are.</p>
+        ${hasDistricts ? `<div class="cv-ml-r"><span class="cv-ml-hex" aria-hidden="true"></span>districts: real specialisations</div>
+        <p class="cv-ml-n">The districts are real (industries with a high share of the city's jobs), but their positions are schematic: they are not where the jobs are.</p>` : ""}
       </div>`;
     setLegendOpen(legendOpen ?? false);
   }

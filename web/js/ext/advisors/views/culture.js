@@ -13,7 +13,13 @@ const KIND = {
   university: { label: "Universities", color: "#4a86d6" },
   landmark: { label: "Landmarks", color: "#e0b54c" },
 };
-const RULE_TITLE = { national_park: "National parks", park_unit: "Other park units", research_university: "Research universities", landmark: "Landmarks" };
+const RULE_TITLE = {
+  national_park: "National parks", park_unit: "Other park units", research_university: "Research universities", landmark: "Landmarks",
+  // Nepal's wonders.json rules
+  eight_thousander: "Eight-thousanders", world_heritage: "World Heritage sites", protected_area: "Protected areas",
+};
+// The number a wonder is ranked by: research spending, visits, or a peak's height; none for an alphabetical list.
+const wonderValue = (w) => (w.kind === "university" ? w.metrics?.rd_usd : w.metrics?.visits ?? w.metrics?.elev_m ?? null);
 const DIS_COLOR = { hurricane: "#4f9ad6", flood: "#2fa4b8", fire: "#e8774a", severe_storm: "#9a7bc9", winter: "#c9dcef", other: "#9a9aa8" };
 
 export async function mount(ctx) {
@@ -23,6 +29,10 @@ export async function mount(ctx) {
   const { states: stLevel, counties } = data.levels;
   const lensFaith = app.lensById?.get("faith"), lensTrad = app.lensById?.get("faith_tradition");
   const lensAmen = app.lensById?.get("amenities"), lensDis = app.lensById?.get("disasters");
+  // Nepal's census lenses: mother tongue and caste/ethnic group (lenses.json group "Faith & language").
+  const lensLang = app.lensById?.get("mother_tongue"), lensCaste = app.lensById?.get("caste");
+  // The US Faith and Amenities sections read local-level columns; Nepal's counties.json has none, so they hide.
+  const hasFaithCols = !!counties?.field("faith_tradition");
 
   // --- headline -------------------------------------------------------------------------------------------------
   const wonders = (won?.wonders || []).map((w) => ({ ...w, key: w.id }));
@@ -35,14 +45,18 @@ export async function mount(ctx) {
   }
   const tileEl = mk("div");
   el.appendChild(tileEl);
+  // Tiles only for what this build has (none while wonders.json and disasters.json are missing).
   const drawTiles = (dis) => {
+    const parts = (won?.rules || []).map((r) => [wonders.filter((w) => w.rule === r.id).length, (RULE_TITLE[r.id] || r.id).replace(/^(?!World)./, (c) => c.toLowerCase())]).filter(([k]) => k > 0);
+    const parkSrc = typeof won?.vintage === "object" ? won.vintage?.parks : null;
     tileEl.innerHTML = tiles([
-      { label: "Wonders", value: int(wonders.length), sub: (() => { const byRule = (...ids) => wonders.filter((w) => ids.includes(w.rule)).length; return `${byRule("national_park", "park_unit")} park units · ${byRule("research_university")} universities · ${byRule("landmark")} landmarks`; })() },
-      { label: "Park visits", value: count3(won?.national?.park_visits), sub: `all NPS units, ${won?.national?.park_visits_year || ""}` },
-      dis?.noaa?.national
-        ? { label: "$1B+ disasters", value: int(dis.noaa.national.events), sub: `${dis.noaa.years?.join("–") || ""} · ${money(dis.noaa.national.cost_usd)}` }
-        : { label: "Adherents ≈", value: fin(adherents) ? `${adherents.toFixed(0)} / 100` : "–", sub: "residents, 2020 congregations" },
+      ...(wonders.length ? [{ label: "Wonders", value: int(wonders.length), sub: parts.map(([k, l]) => `${k} ${l}`).join(" · ") }] : []),
+      ...(fin(won?.national?.park_visits) ? [{ label: "Park visits", value: count3(won.national.park_visits), sub: parkSrc || `all park units${won.national.park_visits_year ? `, ${won.national.park_visits_year}` : ""}` }] : []),
+      ...(dis?.noaa?.national
+        ? [{ label: "Costliest disasters", value: int(dis.noaa.national.events), sub: `${dis.noaa.years?.join("–") || ""} · ${money(dis.noaa.national.cost_usd)}` }]
+        : fin(adherents) ? [{ label: "Adherents ≈", value: `${adherents.toFixed(0)} / 100`, sub: "residents" }] : []),
     ]);
+    if (!tileEl.querySelector(".adv-tile")) tileEl.innerHTML = "";
   };
   drawTiles(null);
 
@@ -53,8 +67,10 @@ export async function mount(ctx) {
     value: "terrain",
     options: [
       { value: "terrain", label: "Terrain", lens: () => null },
-      ...(lensFaith ? [{ value: "faith", label: "Faith", lens: () => "faith" }] : []),
-      ...(lensTrad ? [{ value: "trad", label: "Tradition", lens: () => "faith_tradition" }] : []),
+      ...(lensFaith && hasFaithCols ? [{ value: "faith", label: "Faith", lens: () => "faith" }] : []),
+      ...(lensTrad ? [{ value: "trad", label: "Religion", lens: () => "faith_tradition" }] : []),
+      ...(lensLang ? [{ value: "lang", label: "Language", lens: () => "mother_tongue" }] : []),
+      ...(lensCaste ? [{ value: "caste", label: "Caste", lens: () => "caste" }] : []),
       ...(lensAmen ? [{ value: "amen", label: "Amenities", lens: () => "amenities" }] : []),
       ...(lensDis ? [{ value: "dis", label: "Disasters", lens: () => "disasters" }] : []),
     ],
@@ -64,12 +80,12 @@ export async function mount(ctx) {
   let wonderBars = [];
   const bubbles = ctx.bubbles("wonders", {
     rMax: 9, minR: 9, alpha: 0.28,
-    tip: (b) => `<b>${esc(b.it.name)}</b><br>${esc(RULE_TITLE[b.it.rule] || b.it.kind)} #${b.it.rank} · ${esc(metricText(b.it))}${b.it.curated ? `<br><span class="sub">hand-picked, not ranked by data</span>` : ""}`,
+    tip: (b) => `<b>${esc(b.it.name)}</b><br>${esc(RULE_TITLE[b.it.rule] || b.it.kind)}${fin(wonderValue(b.it)) ? ` #${b.it.rank}` : ""} · ${esc(metricText(b.it))}${b.it.curated ? `<br><span class="sub">hand-picked, not ranked by data</span>` : ""}`,
     onHover: (b) => { for (const w of wonderBars) w.setHot(b ? b.key : null); },
     onClick: (b) => flyTo(b.it),
   });
   if (won && wonders.length) {
-    const wBody = section(el, { title: "Wonders", kicker: "Each chosen by a published rule", note: "Hover a wonder to find it on the map; click to fly there. Parks are ranked by recreation visits, universities by research spending; landmarks are a hand-picked list." });
+    const wBody = section(el, { title: "Wonders", kicker: "Each chosen by a published rule", note: "Hover a wonder to find it on the map; click to fly there. Each list follows the rule printed above it; hand-picked landmarks are marked as such." });
     let kind = "all";
     segmented(wBody, {
       label: "Kind", value: kind,
@@ -88,9 +104,10 @@ export async function mount(ctx) {
         wHost.insertAdjacentHTML("beforeend", `<h4 class="adv-h4">${esc(RULE_TITLE[rule.id] || rule.id)}</h4><p class="adv-note adv-rule">${esc(rule.text)}</p>`);
         const host = mk("div");
         wHost.appendChild(host);
-        const val = (w) => (w.kind === "university" ? w.metrics?.rd_usd : w.kind === "natural" ? w.metrics?.visits : null);
+        const val = wonderValue;
         wonderBars.push(barList(host, {
-          rank: !rule.curated, compact: true, ariaLabel: RULE_TITLE[rule.id] || rule.id,
+          // An alphabetical list (no value to rank by, e.g. World Heritage sites) gets no rank numbers.
+          rank: !rule.curated && list.some((w) => fin(val(w))), compact: true, ariaLabel: RULE_TITLE[rule.id] || rule.id,
           rows: list.map((w) => ({ key: w.key, label: w.short || w.name, full: w.name, sub: w.state, value: val(w), text: metricText(w), color: KIND[w.kind]?.color })),
           onHover: (r) => {
             const w = r ? wonders.find((x) => x.key === r.key) : null;
@@ -103,8 +120,8 @@ export async function mount(ctx) {
       bubbles.set(vis.filter((w) => fin(w.x) && fin(w.y)).map((w) => ({ key: w.key, x: w.x, y: w.y, value: 1, color: KIND[w.kind]?.color || "#ccc", it: w })), { vMax: 1 });
     }
     drawWonders();
-    wBody.insertAdjacentHTML("beforeend", `<p class="adv-note">Map markers: <i class="dot" style="background:${KIND.natural.color}"></i>natural · <i class="dot" style="background:${KIND.university.color}"></i>university · <i class="dot" style="background:${KIND.landmark.color}"></i>landmark.</p>`);
-  } else el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">wonders.json is not built.</p>`);
+    wBody.insertAdjacentHTML("beforeend", `<p class="adv-note">Map markers: ${Object.entries(KIND).filter(([k]) => byKind(k)).map(([k, v]) => `<i class="dot" style="background:${v.color}"></i>${k === "natural" ? "natural" : k}`).join(" · ")}.</p>`);
+  } else el.insertAdjacentHTML("beforeend", `<p class="adv-empty pad">Wonders (national parks, World Heritage sites and other landmarks) are not in this data build yet.</p>`);
   function flyTo(w) {
     if (!w) return;
     if (w.cells && w.cells.length > 2) {
@@ -116,8 +133,14 @@ export async function mount(ctx) {
 
   // --- faith ----------------------------------------------------------------------------------------------------
   let faithStates = null;
-  if (counties && lensTrad) {
-    const fBody = section(el, { title: "Faith", kicker: "2020 U.S. Religion Census" });
+  if (counties && lensTrad && !hasFaithCols) {
+    // Nepal: religion, mother tongue and caste/ethnicity are lenses on every local level (Census 2021).
+    const fBody = section(el, { title: "Faith, language and people", kicker: esc(data.source(lensTrad.source)?.vintage || "Census 2021") });
+    const names = [lensTrad, lensLang, lensCaste].filter(Boolean).map((l) => l.name.toLowerCase());
+    fBody.insertAdjacentHTML("beforeend", `<p class="adv-note">Colour the map with the buttons above: the ${esc(names.join(", ").replace(/, ([^,]*)$/, " or $1"))} of each hex, from each local level's census counts.</p>${lensTrad.note ? `<p class="adv-callout adv-caveat">${esc(lensTrad.note)}</p>` : ""}`);
+  }
+  if (counties && lensTrad && hasFaithCols) {
+    const fBody = section(el, { title: "Faith", kicker: esc(data.source(lensTrad.source)?.title || "") });
     fBody.insertAdjacentHTML("beforeend", `<p class="adv-callout adv-caveat">${esc(lensTrad.note || lensFaith?.note || "")}</p>`);
     const cats = lensTrad.categories || [];
     const catByName = new Map(cats.map((c) => [c.name, c]));
@@ -186,18 +209,21 @@ export async function mount(ctx) {
   }
 
   // --- disasters (lazy) -----------------------------------------------------------------------------------------
+  // The section stays only if disasters.json arrives (Nepal's build has none yet: then it is removed quietly).
   const dSec = section(el, { title: "Disasters", kicker: "FEMA declarations · NOAA billion-dollar events" });
   dSec.innerHTML = `<p class="adv-loading">Reading the disaster records…</p>`;
   const srcEl = mk("div");
   el.appendChild(srcEl);
   const drawSources = (dis) => {
-    srcEl.innerHTML = sourcesHtml(data, [...(won?.sources || []), "usrc_2020", "cdc_places", ...(dis?.sources || ["fema_declarations", "noaa_billions"])], [
-      `Faith: ${esc(lensFaith?.note || "counts adherents of congregations where they worship, not residents' beliefs.")}`,
-      `Amenities: ${esc(lensAmen?.note || "model-based estimates, not a happiness survey.")}`,
-      "A FEMA declaration is an administrative act that unlocks federal aid, not a measure of damage; Connecticut's planning regions count a disaster declared for any old county they overlap, which can overstate them.",
-      "NOAA billion-dollar events span several states: a state's cost is its share of the events that touched it, and state figures must not be added up.",
-      "Park visits are counted differently by unit type, so parks are ranked only within their own rule. Landmarks are an editorial choice.",
-      "University R&D includes medical schools; a few universities report together with their medical centre.",
+    srcEl.innerHTML = sourcesHtml(data, [...(won?.sources || []), lensTrad?.source, lensLang?.source, lensAmen?.source, ...(dis?.sources || [])].filter(Boolean), [
+      ...(lensTrad ? [`Religion, language and caste: ${esc(lensTrad.note || "as reported on census day.")}`] : []),
+      ...(lensAmen ? [`Amenities: ${esc(lensAmen.note || "model-based estimates, not a happiness survey.")}`] : []),
+      ...(dis ? [
+        "A FEMA declaration is an administrative act that unlocks federal aid, not a measure of damage.",
+        "NOAA billion-dollar events span several states: a state's cost is its share of the events that touched it, and state figures must not be added up.",
+      ] : []),
+      ...(wonders.length ? [`Wonders are ranked only within their own rule (visits are counted differently by kind of site).${wonders.some((w) => w.curated) ? " Hand-picked landmarks are an editorial choice." : ""}`] : []),
+      ...(wonders.some((w) => w.kind === "university") ? ["University research spending is as each university reports it."] : []),
     ]);
   };
   drawSources(null);
@@ -205,7 +231,7 @@ export async function mount(ctx) {
   // The disaster records arrive after the rest of the dashboard is up (the view may be gone by then).
   disastersP.then((dis) => {
     if (!active()) return;
-    if (!dis) dSec.innerHTML = `<p class="adv-empty">disasters.json is not built.</p>`;
+    if (!dis) dSec.closest(".adv-sec")?.remove();
     else drawDisasters(dis);
     drawTiles(dis);
     drawSources(dis);
@@ -343,9 +369,11 @@ export async function mount(ctx) {
 function metricText(w) {
   const m = w.metrics || {};
   if (w.kind === "university") return fin(m.rd_usd) ? `${money(m.rd_usd)} R&D` : "–";
-  if (w.kind === "natural") return fin(m.visits) ? `${count3(m.visits)} visits` : "–";
   if (fin(m.visits)) return `${count3(m.visits)} visits`;
-  return fin(m.designated) ? `landmark since ${m.designated}` : "landmark";
+  if (fin(m.elev_m)) return `${int(m.elev_m)} m`;
+  if (m.inscribed) return `World Heritage since ${m.inscribed}`;
+  if (w.kind === "natural") return "–";
+  return m.designated ? `landmark since ${m.designated}` : "landmark";
 }
 
 const titleCase = (s) => String(s || "").toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/\b(And|Of|The|In)\b/g, (w) => w.toLowerCase());
