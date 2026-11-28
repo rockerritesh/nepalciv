@@ -1,6 +1,6 @@
 # nepalciv: Nepal as a strategy game, built from real data
 
-**Live: [huggingface.co/spaces/rockerritesh/nepalciv](https://huggingface.co/spaces/rockerritesh/nepalciv)** ·
+**Live: [rockerritesh.github.io/nepalciv](https://rockerritesh.github.io/nepalciv/)** (also on [Hugging Face](https://huggingface.co/spaces/rockerritesh/nepalciv)) ·
 Source: [github.com/rockerritesh/nepalciv](https://github.com/rockerritesh/nepalciv)
 
 ![Nepal drawn as a 4X strategy map: the snow-capped Himalaya, forested Middle Hills, Terai farmland, rivers, province names and city banners](docs/images/hero.jpg)
@@ -60,7 +60,8 @@ uv run python -m pipeline all          # fetch → process → build web/data/*.
 uv run python -m unittest discover -s tests
 ```
 
-`web/` is a self-contained static site (plain ES modules and Canvas 2D, no build step).
+`web/` is a self-contained static site (plain ES modules and Canvas 2D, no build step). Every push to `main`
+redeploys it to GitHub Pages (`.github/workflows/pages.yml`).
 
 ## How it works
 
