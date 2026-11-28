@@ -22,9 +22,11 @@ import { createMapLayer } from "../../js/ext/cityView/mapLayer.js";
 import { formatLensTick } from "../../js/ui/lenses.js";
 
 const LAYER_KEYS = ["roads", "rail", "hubs", "military", "wonders", "trade"];
+const OPTIONAL = new Set(["military", "trade", "districts"]);
 
 async function json(base, name) {
   const r = await fetch(`${base}${name}.json`);
+  if (!r.ok && OPTIONAL.has(name)) return null; // Nepal build: no military, trade or districts files
   if (!r.ok) throw new Error(`${name}.json: HTTP ${r.status}`);
   return r.json();
 }
@@ -74,7 +76,7 @@ export async function loadStage(base = "../data/") {
     const m = buildModel(app, city);
     m.cityList = data.cities;
     m.landColor = cvLayer.landColor;
-    placeDistricts(m, cityDistricts(data.districts, data.military, id));
+    placeDistricts(m, data.districts ? cityDistricts(data.districts, data.military, id) : []);
     const highlight = {
       cells: new Set(m.footprint), resources: new Set(m.sites.map((s) => s.index)), dimOthers: true,
       color: `rgb(${m.stateRGB.map((v) => v | 0).join(",")})`,

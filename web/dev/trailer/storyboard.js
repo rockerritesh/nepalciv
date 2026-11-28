@@ -3,7 +3,7 @@
 //
 // To re-render with the site's name, edit CONFIG and press Render again.
 export const CONFIG = {
-  title: "The United States",
+  title: "Nepal",
   subtitle: "as a strategy game — built from real public data",
   url: "huggingface.co/spaces/rockerritesh/nepalciv", // shown big on the end card ("" shows the cta line instead)
   cta: "Open source · link below", // shown on the end card instead while url is empty ("" hides the line)
@@ -21,11 +21,11 @@ const FADE = 0.45; // crossfade between shots, s
 
 // --- number formatting ------------------------------------------------------------------------------------------
 const money = (v) => {
-  if (v >= 1e12) return `$${(v / 1e12).toFixed(2)} trillion`;
-  if (v >= 1e9) return `$${(v / 1e9).toFixed(1)} billion`;
-  return `$${(v / 1e6).toFixed(0)} million`;
+  if (v >= 1e12) return `Rs ${(v / 1e12).toFixed(2)} trillion`;
+  if (v >= 1e9) return `Rs ${(v / 1e9).toFixed(0)} billion`;
+  return `Rs ${(v / 1e6).toFixed(0)} million`;
 };
-const moneyShort = (v) => (v >= 1e12 ? `$${(v / 1e12).toFixed(2)}T` : v >= 1e9 ? `$${(v / 1e9).toFixed(0)}B` : `$${(v / 1e6).toFixed(0)}M`);
+const moneyShort = (v) => (v >= 1e12 ? `Rs ${(v / 1e12).toFixed(2)}T` : v >= 1e9 ? `Rs ${(v / 1e9).toFixed(0)}B` : `Rs ${(v / 1e6).toFixed(0)}M`);
 const people = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} million` : `${Math.round(v / 1e3)}K`);
 const peopleShort = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${Math.round(v / 1e3)}K`);
 const int = (v) => Math.round(v).toLocaleString("en-US");
@@ -37,7 +37,7 @@ function oneIn(share) {
 const stripParen = (s) => String(s || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim();
 // Short on-screen names for a few sources (the full titles are in sources.json and the app's Almanac); the year,
 // when the title has one, is read from the title.
-const SHORT = { etopo: "NOAA ETOPO1", nlcd: "USGS NLCD", acs_5yr: "Census ACS 5-year", acs_1yr: "Census ACS 1-year" };
+const SHORT = { terrain_tiles: "Terrain Tiles", worldcover: "ESA WorldCover", np_census2021: "Census", np_census_social: "Census" };
 function srcLabel(s) {
   if (!s) return "";
   if (!SHORT[s.id]) return stripParen(s.title);
@@ -116,29 +116,29 @@ export function buildStoryboard(stage, cfg = CONFIG) {
     },
   });
 
-  // 2. Terrain: down the Rockies to the Colorado Plateau (a slow drift and push, ~150-200 px/s). ------------------
-  const etopo = src.get("etopo"), nlcd = src.get("nlcd");
+  // 2. Terrain: a slow drift and push up the Dudh Koshi into the Khumbu (Everest, Lhotse, Makalu). ------------------
+  const etopo = src.get("terrain_tiles"), nlcd = src.get("worldcover");
   const ROCK_T = T_NY - T_ROCK;
   shot({
     id: "rockies", t0: T_ROCK, trans: "dip", t1: T_NY,
-    render: (t) => [{ view: camAt({ x: 1700, y: 1420, rpx: 30 }, { x: 1520, y: 1560, rpx: 37 }, glide(t / (ROCK_T + 0.2))) }],
+    render: (t) => [{ view: camAt({ x: 4250, y: 2060, rpx: 30 }, { x: 4360, y: 1960, rpx: 40 }, glide(t / (ROCK_T + 0.2))) }],
     overlay(ctx, t) {
       caption(ctx, W, H, {
         kicker: "Terrain",
-        title: "Every hex from real data",
-        sub: "Elevation and land cover paint the map",
+        title: "From 60 m to 8,849 m",
+        sub: "Elevation and land cover paint every hex",
         source: [etopo, nlcd].filter(Boolean).map(srcLabel).join(" · "),
       }, win(t, 0.45, ROCK_T + 0.05, 0.45, 0.3), clamp01((t - 0.45) / 0.6));
     },
   });
 
-  // 3. Cities: up the Northeast corridor into New York, which ends on the right third, vertically centred. ----------
-  const ny = F.city("New York");
+  // 3. Cities: in over the Mahabharat hills to Kathmandu, which ends on the right third, vertically centred. --------
+  const ny = F.city("Kathmandu");
   const NY_T = T_LENS - T_NY;
   const nyEnd = { x: ny.x - 60, y: ny.y + 10, rpx: 62 };
   // a slow westward drift (km/s) under the whole New York move, so the camera never parks before the pull-out
   const NY_DRIFT = -24;
-  const nyCam = (t) => { const c = camAt({ x: 4080, y: 1300, rpx: 28 }, nyEnd, smooth(t / NY_T)); return { ...c, x: c.x + NY_DRIFT * (t - NY_T) }; };
+  const nyCam = (t) => { const c = camAt({ x: 3180, y: 2240, rpx: 28 }, nyEnd, smooth(t / NY_T)); return { ...c, x: c.x + NY_DRIFT * (t - NY_T) }; };
   shot({
     id: "cities", t0: T_NY, trans: "punch", t1: T_LENS,
     render: (t) => [{ view: nyCam(t) }],
@@ -149,15 +149,15 @@ export function buildStoryboard(stage, cfg = CONFIG) {
       caption(ctx, W, H, {
         kicker: "Cities",
         title: ny.name,
-        sub: `${money(ny.gdp)} GDP · ${people(ny.population)} people`,
-        source: `Metro GDP: BEA ${ny.gdp_year} · population: Census ${data.nation.vintage}`,
+        sub: `${people(ny.population)} people · ≈ ${money(ny.gdp)} GDP`,
+        source: `Population: ${data.nation.vintage} · GDP ≈ from NSO provincial accounts ${ny.gdp_year}`,
       }, a, clamp01((t - 1.3) / 0.6));
     },
   });
 
   // 4. Lenses: pull out of New York to the whole map as the income lens washes in, then two more lenses while the
   // camera drifts west to east. ------------------------------------------------------------------------------------
-  const LENSES = ["income", "bachelors", "density"].map((id) => stage.lensById.get(id)).filter(Boolean);
+  const LENSES = ["abroad", "broadband", "density"].map((id) => stage.lensById.get(id)).filter(Boolean);
   const nLens = data.lenses.lenses.length;
   const lensFmt = stage.formatLensTick;
   const legendOf = (l) => ({ name: l.name, unit: l.unit, icon: l.icon, ramp: l.ramp, lo: lensFmt(l, 0, 0), hi: lensFmt(l, 1, 4) });
@@ -204,25 +204,26 @@ export function buildStoryboard(stage, cfg = CONFIG) {
       caption(ctx, W, H, {
         kicker: "Lenses",
         title: `${nLens} lenses`,
-        sub: "Colour the map by income, degrees, broadband, faith…",
+        sub: "Colour the map by migration, internet, language, faith…",
         source: `${cur.name}: ${s ? srcLabel(s) : cur.source}`,
       }, whole, clamp01((t - 0.55) / 0.6));
     },
   });
 
-  // 5. Tile improvements: dive from the whole map into Puget Sound, then the layers come in one by one. -----------
-  const sea = F.city("Seattle");
-  const infra = data.infrastructure, mil = data.military, won = data.wonders;
+  // 5. Tile improvements: dive from the whole map into Pokhara under the Annapurnas, then the layers come in. --------
+  const sea = F.city("Pokhara");
+  const infra = data.infrastructure, won = data.wonders, res = data.resources;
   const IMP_T = T_CITY - T_IMP, ZI = 1.0;
+  const hydro = (res?.summary?.national?.hydro) || { count: 0, value: 0 };
   const STAGES = [
-    { at: 1.05, on: { roads: true, rail: true }, chip: { icon: "t-road", label: "Interstates & railroads", sub: stripParen(infra.vintage.roads) } },
-    { at: 1.75, on: { hubs: true }, chip: { icon: "d-harbor", label: `U.S.: ${infra.ports.length} ports · ${infra.airports.length} airports`, sub: "Ranked by USACE tonnage and FAA boardings" } },
-    { at: 2.45, on: { military: true }, chip: { icon: "m-army", label: `${int(mil.installations.length)} military sites nationwide`, sub: stripParen(mil.vintage.installations) } },
-    { at: 3.15, on: { wonders: true }, chip: { icon: "w-landmark", label: `${won.wonders.length} wonders nationwide`, sub: "Top parks by visits, R&D universities, landmarks" } },
+    { at: 1.05, on: { roads: true, rail: true }, chip: { icon: "t-road", label: "National highways & railway", sub: "OpenStreetMap" } },
+    { at: 1.75, on: { hubs: true }, chip: { icon: "t-airport", label: `${infra.airports.length} airports`, sub: "OurAirports" } },
+    { at: 2.45, on: {}, chip: { icon: "r-hydro", label: `${hydro.count} hydropower plants · ${int(hydro.value)} MW`, sub: "Department of Electricity Development" } },
+    { at: 3.15, on: { wonders: true }, chip: { icon: "w-landmark", label: `${won.wonders.length} wonders`, sub: "Eight-thousanders, World Heritage, top parks" } },
   ];
   const layersAt = (n) => Object.assign({}, ...STAGES.slice(0, n).map((s) => s.on));
-  const pugA = { x: sea.x - 55, y: sea.y + 5, rpx: 62 };
-  const pugB = { x: sea.x - 45, y: sea.y - 5, rpx: 72 };
+  const pugA = { x: sea.x - 30, y: sea.y - 70, rpx: 52 };
+  const pugB = { x: sea.x - 20, y: sea.y - 80, rpx: 60 };
   const lensV = { x: (lensB.x - lensA.x) / (LENS_T - ZO), y: (lensB.y - lensA.y) / (LENS_T - ZO) }; // the lens drift, km/s
   const impCam = (t) => {
     if (t >= ZI) return camAt(pugA, pugB, glide((t - ZI) / (IMP_T - ZI + 0.35)));
@@ -257,8 +258,8 @@ export function buildStoryboard(stage, cfg = CONFIG) {
     },
   });
 
-  // 6. A city screen: fly down the coast to San Jose and open its City View. ------------------------------------
-  const sj = F.city("San Jose");
+  // 6. A city screen: fly east along the hills to Kathmandu and open its City View. ------------------------------
+  const sj = F.city("Kathmandu");
   const cv = stage.cityView(sj.id);
   const bb = cv.model.bbox;
   const cit = data.citizens.cities[sj.id];
@@ -268,26 +269,30 @@ export function buildStoryboard(stage, cfg = CONFIG) {
   const spec = (cit.specialists || []).find((s) => s.row === "workforce" && s.ratio > 1) || null;
   const specLabel = spec ? groups.find((g) => g.key === spec.key)?.label : null;
   const badge = badgeOf(data.districts, sj.id);
-  const dists = cityDistricts(data.districts, data.military, sj.id).slice(0, 2);
+  const dists = data.districts ? cityDistricts(data.districts, data.military, sj.id).slice(0, 2) : [];
   // The district's own location quotient: the same number its map plaque shows (≥ when suppressed counties make
   // it a lower bound), and the leading industry inside it by name.
   const lqLine = (d) => {
     if (d.lq == null) return d.subName || "";
     const lead = d.subName ? ` · led by ${d.subName.charAt(0).toLowerCase()}${d.subName.slice(1)}` : "";
-    return `${d.lower_bound ? "≥" : ""}${d.lq.toFixed(1)}× the U.S. share of jobs${lead}`;
+    return `${d.lower_bound ? "≥" : ""}${d.lq.toFixed(1)}× Nepal's share of jobs${lead}`;
   };
   const panel = {
     name: sj.name,
     full: sj.full,
     badge: badge && badge.district ? { label: badge.label, color: badge.color, icon: badge.icon } : null,
-    stats: [[peopleShort(sj.population), "people"], [moneyShort(sj.gdp), `GDP ${sj.gdp_year}`], [`$${int(sj.median_income)}`, "median income"]],
+    stats: [[peopleShort(sj.population), "people"], [`≈ ${moneyShort(sj.gdp)}`, `GDP ${sj.gdp_year}`], [`${Math.round(100 * sj.literacy)}%`, "literate"]],
     highlight: spec ? `Glowing: ${specLabel.toLowerCase()}` : "",
     rows: [
       { label: sj.name, figs: figs(cit.workforce.figures), hi: spec?.key, ratio: spec ? `${oneIn(spec.share)} workers` : "" },
-      { label: "United States", figs: figs(natW.figures), hi: spec?.key, ratio: spec ? `${oneIn(spec.national)} workers` : "" },
+      { label: "Nepal", figs: figs(natW.figures), hi: spec?.key, ratio: spec ? `${oneIn(spec.national)} workers` : "" },
     ],
-    districts: dists.map((d) => ({ icon: d.icon, name: d.name, line: lqLine(d) })),
-    source: `Census ${data.citizens.vintage} · BEA GDP · ${data.districts.vintage}`,
+    districtsTitle: dists.length ? "DISTRICTS" : "CENSUS 2021",
+    districts: dists.length ? dists.map((d) => ({ icon: d.icon, name: d.name, line: lqLine(d) })) : [
+      { icon: "t-airport", name: `${(100 * sj.absentee_rate).toFixed(1)}% abroad`, line: `${int(sj.absentees)} residents living abroad · Nepal ${(100 * data.nation.nation.absentee_rate).toFixed(1)}%` },
+      { icon: "l-broadband", name: `${Math.round(100 * sj.internet)}% online`, line: `households with internet · Nepal ${Math.round(100 * data.nation.nation.internet)}%` },
+    ],
+    source: `${data.citizens.vintage} · GDP ≈ from NSO provincial accounts`,
   };
   const CITY_T = T_TRADE - T_CITY, FLY = 1.7, CITY_IN = 0.6;
   // frame: the metro in the left part of the frame (the panel covers the right 45%)
@@ -300,7 +305,7 @@ export function buildStoryboard(stage, cfg = CONFIG) {
   };
   const sjA = cityCam(fitRpx * 0.95), sjB = cityCam(fitRpx * 1.07);
   // the flight bows inland (km east at mid-way), so the Cascades and the Sierra fill the frame rather than the ocean
-  const inland = (c, k) => ({ ...c, x: c.x + 330 * Math.sin(Math.PI * k) });
+  const inland = (c, k) => ({ ...c, y: c.y - 120 * Math.sin(Math.PI * k) }); // bows north, over the hills
   shot({
     id: "city", t0: T_CITY, trans: "cut", t1: T_TRADE,
     cues: [FLY - CITY_IN, 1.3], // the city screen opening, the panel coming up
@@ -326,40 +331,30 @@ export function buildStoryboard(stage, cfg = CONFIG) {
     },
   });
 
-  // 7. Trade routes: start on the #1 flow (New York ↔ Boston), pull out to all of them. -------------------------------
-  const trade = data.trade;
-  const zone = new Map(trade.zones.map((z) => [z.id, z]));
-  const top = trade.routes[0];
-  const topRt = stage.model.routes.find((r) => r.route === top);
-  const minKm = /at least (\d+)\s*km/.exec(trade.rule)?.[1];
+  // 7. Wonders: from the Annapurnas, pull out along the Himalaya to the whole country (shot id kept for score.js). --
   const TRADE_T = T_END - T_TRADE;
-  const za = zone.get(top.a), zb = zone.get(top.b);
-  const topMid = topRt ? { x: (topRt.pts[0] + topRt.pts[topRt.pts.length - 2]) / 2, y: (topRt.pts[1] + topRt.pts[topRt.pts.length - 1]) / 2 } : { x: ny.x, y: ny.y };
-  const trA = { x: topMid.x - 40, y: topMid.y + 25, rpx: 30 };
+  const nPeaks = won.wonders.filter((x) => x.rule === "eight_thousander").length;
+  const trA = { x: 2470, y: 1560, rpx: 34 };
   const endB = { x: land.cx + 10, y: land.cy + 5, rpx: homeRpx * 0.98 };
-  // one pull-out from the #1 route to the whole map, decelerating all the way through the end card (no stop at the cut)
   const tradeCam = (t) => {
     const k = easeOutQ(t / (T_OUT - T_TRADE)), z = camZoom(trA, endB, k), l = camAt(trA, endB, k);
-    return { x: (z.x + l.x) / 2, y: (z.y + l.y) / 2, rpx: z.rpx }; // half anchored on the route, half straight to the centre
+    return { x: (z.x + l.x) / 2, y: (z.y + l.y) / 2, rpx: z.rpx };
   };
   shot({
     id: "trade", t0: T_TRADE, trans: "punch", t1: T_END,
     render(t) {
       const cam = tradeCam(t);
       return [
-        { view: { ...cam, resources: false } },
-        { view: { ...cam, resources: false, layers: { trade: true } }, alpha: smooth((t - 0.1) / 0.4) },
-        { view: { ...cam, ...WIDE, layers: { trade: true } }, alpha: smooth((t - 0.6) / 0.45) },
+        { view: { ...cam, resources: false, layers: { wonders: true } } },
+        { view: { ...cam, ...WIDE, layers: { wonders: true } }, alpha: smooth((t - 1.2) / 0.8) },
       ];
     },
-    overlay(ctx, t, frame) {
-      caravans(ctx, stage.model.routes, frame.toScreen, t, smooth((t - 0.4) / 0.5), 1.3);
-      routeGlow(ctx, topRt, frame.toScreen, t, win(t, 0.25, TRADE_T, 0.4, 0.4), 7);
+    overlay(ctx, t) {
       caption(ctx, W, H, {
-        kicker: "Trade routes",
-        title: `${trade.routes.length} largest interstate freight flows`,
-        sub: `#1: ${za?.short} ↔ ${zb?.short} (${int(top.dist_km)} km), ${money(top.value_musd * 1e6)} a year`,
-        source: `Between states${minKm ? `, ${minKm} km+ apart` : ""} · Freight Analysis Framework ${trade.vintage}`,
+        kicker: "Wonders",
+        title: `${nPeaks} of the world's 14 eight-thousanders`,
+        sub: "plus Lumbini, Kathmandu's seven heritage sites and the most-visited parks",
+        source: "Wikidata · UNESCO · Nepal Tourism Statistics 2025",
       }, win(t, 0.45, TRADE_T - 0.05, 0.45, 0.3), clamp01((t - 0.45) / 0.6));
     },
   });
@@ -371,12 +366,11 @@ export function buildStoryboard(stage, cfg = CONFIG) {
       const cam = tradeCam(TRADE_T + t);
       return [
         { view: { ...cam, ...WIDE } },
-        // the routes stay faintly lit under the card
-        { view: { ...cam, ...WIDE, layers: { trade: true } }, alpha: 1 - 0.6 * smooth(t / 0.9) },
+        // the wonders stay faintly lit under the card
+        { view: { ...cam, ...WIDE, layers: { wonders: true } }, alpha: 1 - 0.6 * smooth(t / 0.9) },
       ];
     },
     overlay(ctx, t, frame) {
-      caravans(ctx, stage.model.routes, frame.toScreen, t + TRADE_T, 1 - 0.7 * smooth(t / 0.7), 1.3);
       darken(ctx, W, H, 0.55 * smooth(t / 0.5));
       vignette(ctx, W, H, 0.9 * smooth(t / 0.5));
       endCard(ctx, W, H, cfg, { facts: `${data.sources.length} public data sources · every number traceable`, fallback: cfg.cta },

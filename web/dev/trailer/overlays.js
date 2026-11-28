@@ -70,7 +70,19 @@ function emblem(ctx, x, y, r) {
   g.addColorStop(0, "#f1d690"); g.addColorStop(1, "#9c7633");
   ctx.fillStyle = g; ctx.fill();
   ctx.beginPath(); ctx.arc(x, y, r * 0.84, 0, Math.PI * 2); ctx.fillStyle = "#2a4d8f"; ctx.fill();
-  star(ctx, x, y + r * 0.04, r * 0.5, r * 0.21, "#f8f0d8");
+  // Nepal: two snow peaks instead of the star
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r * 0.84, 0, Math.PI * 2); ctx.clip();
+  const peak = (px, py, w, h, rock, snow) => {
+    ctx.beginPath(); ctx.moveTo(px - w, py); ctx.lineTo(px, py - h); ctx.lineTo(px + w, py); ctx.closePath();
+    ctx.fillStyle = rock; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(px - w * 0.36, py - h * 0.64); ctx.lineTo(px, py - h); ctx.lineTo(px + w * 0.36, py - h * 0.64);
+    ctx.lineTo(px + w * 0.12, py - h * 0.56); ctx.lineTo(px - w * 0.1, py - h * 0.66); ctx.closePath();
+    ctx.fillStyle = snow; ctx.fill();
+  };
+  peak(x - r * 0.28, y + r * 0.42, r * 0.5, r * 0.7, "#c9d2de", "#ffffff");
+  peak(x + r * 0.22, y + r * 0.42, r * 0.62, r * 0.98, "#e8eef4", "#ffffff");
+  ctx.restore();
 }
 
 // An ornamental rule: line – diamond – line.
@@ -462,12 +474,12 @@ export function cityPanel(ctx, W, H, P, alpha, slide, tt) {
   cy += 40 + P.rows.length * 112 - 26;
   ctx.fillStyle = "rgba(201,164,92,.5)";
   ctx.fillRect(px, cy, pw - 88, 1.5);
-  // districts
+  // districts (Nepal: a few facts, under their own title)
   cy += 54;
   ctx.font = `600 24px ${SANS}`;
   spacing(ctx, 4);
   ctx.fillStyle = GOLD_HI;
-  ctx.fillText("DISTRICTS", px, cy);
+  if (P.districts.length) ctx.fillText(P.districtsTitle || "DISTRICTS", px, cy);
   cy += 26;
   P.districts.forEach((d, i) => {
     const a = smooth((tt - 1.2 - i * 0.25) / 0.3);
